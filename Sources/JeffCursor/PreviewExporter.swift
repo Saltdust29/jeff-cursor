@@ -1,14 +1,20 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import Metal
+import SceneKit
 
-/// Exports a crisp Retina contact sheet showing the 3 Marvel Rivals Jeff outfits & 8 interactive poses,
-/// plus a 512×512 app icon PNG for bundling JeffCursor.app.
+/// Offscreen Metal SceneKit renderer for 8-pose Marvel Rivals skill & expression verification + 512×512 App Icon.
 enum PreviewExporter {
 
     static func renderPreviewSheet(to outputPath: String) throws {
+        let controller = Jeff3DSceneController(transparentBackground: true)
+        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = controller.scene
+        renderer.pointOfView = controller.cameraNode
+
         let width = 1040
-        let height = 760
+        let height = 620
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: width,
@@ -34,97 +40,71 @@ enum PreviewExporter {
         ctx.setFillColor(NSColor(srgbRed: 0.94, green: 0.96, blue: 0.98, alpha: 1.0).cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        drawLabel("JeffCursor · 漫威争锋风「丑萌大肥鲨」预览", at: CGPoint(x: 40, y: height - 56), size: 22, bold: true)
-
-        // Row 1: 3 Outfits (no Sakura)
-        drawLabel("3 套换装皮肤", at: CGPoint(x: 40, y: height - 96), size: 15, bold: true)
-        let outfits: [(String, JeffOutfit)] = [
-            ("经典大肥鲨 (Marvel Rivals)", .classic),
-            ("墨镜观光鲨", .sunshine),
-            ("咩咩睡衣鲨", .sheep)
-        ]
-        for (i, item) in outfits.enumerated() {
-            let cardW: CGFloat = 304
-            let cellX = CGFloat(40 + i * 328)
-            let cellY = CGFloat(height - 320)
-            drawCard(in: ctx, rect: CGRect(x: cellX, y: cellY, width: cardW, height: 205), title: item.0)
-
-            var state = JeffRenderState()
-            state.outfit = item.1
-            state.scale = 1.95
-            state.action = .idle
-            state.time = 0.4
-            JeffRenderer.draw(in: ctx, center: CGPoint(x: cellX + cardW / 2, y: cellY + 110), state: state)
-        }
-
-        // Row 2 & 3: 8 Interactive Poses
-        drawLabel("核心互动动作（点击 / 右键 / 冲刺 / 眩晕 / 打盹 / 滚轮）", at: CGPoint(x: 40, y: height - 356), size: 15, bold: true)
+        drawLabel("JeffCursor 3D · 《漫威争锋》原版技能与 3D 表情验收", at: CGPoint(x: 40, y: height - 54), size: 22, bold: true)
 
         let poses: [(String, JeffRenderState)] = [
-            ("大肥鲨小跑吐舌", {
+            ("待机歪头杀", {
                 var s = JeffRenderState()
-                s.action = .walking; s.walkPhase = 1.1; s.speedRatio = 0.85; s.scale = 1.50
+                s.action = .idle; s.yawAngle = 0.45; s.curiousTilt = 0.95; s.scale = 1.08
                 return s
             }()),
-            ("潜行冲刺 (Hide & Seek)", {
+            ("陆地欢跑（吐舌咧嘴）", {
                 var s = JeffRenderState()
-                s.action = .finDive; s.diveBlend = 1.0; s.time = 0.6; s.scale = 1.50
+                s.action = .walking; s.yawAngle = 0.92; s.walkPhase = 1.15; s.speedRatio = 0.85; s.scale = 1.06
+                return s
+            }()),
+            ("左键 · 欢乐水柱", {
+                var s = JeffRenderState()
+                s.action = .joyfulSplash; s.yawAngle = 0.82; s.actionTime = 0.25; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(kind: .droplet, x: -24, y: 12, vx: 0, vy: 0, age: 0.1, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(kind: .droplet, x: 26, y: 10, vx: 0, vy: 0, age: 0.1, lifetime: 1, scale: 0.9, rotation: 0, rotationSpeed: 0)
+                    JeffParticle(id: 1, kind: .waterJet, x: 13, y: 11, z: 10, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.05, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 2, kind: .waterJet, x: 17, y: 13, z: 12, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.95, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 3, kind: .waterJet, x: 20, y: 14, z: 14, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0, rotationSpeed: 0)
                 ]
                 return s
             }()),
-            ("左键大嘴咬咬", {
+            ("右键 · 治愈泡泡（鼓腮）", {
                 var s = JeffRenderState()
-                s.action = .happyBounce; s.bounceOffset = 8; s.scale = 1.50
+                s.action = .healingBubble; s.yawAngle = 0.72; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(kind: .heart, x: 16, y: 36, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.1, rotation: 0.1, rotationSpeed: 0),
-                    JeffParticle(kind: .sparkle, x: -22, y: 30, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0)
+                    JeffParticle(id: 4, kind: .healingBubble, x: 14, y: 13, z: 10, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.05, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 5, kind: .waterJet, x: 10, y: 10, z: 12, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.65, rotation: 0, rotationSpeed: 0)
                 ]
                 return s
             }()),
-            ("右键吐治疗泡泡", {
+            ("Shift · 潜行游动", {
                 var s = JeffRenderState()
-                s.action = .bubbleSpit; s.scale = 1.50
+                s.action = .finDive; s.yawAngle = 0.95; s.diveBlend = 1.0; s.time = 0.7; s.scale = 1.08
                 s.particles = [
-                    JeffParticle(kind: .bubble, x: 40, y: 8, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.15, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(kind: .bubble, x: 50, y: 22, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 0.8, rotation: 0, rotationSpeed: 0)
+                    JeffParticle(id: 6, kind: .droplet, x: -11, y: 8, z: 4, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 7, kind: .droplet, x: 12, y: 7, z: 4, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.9, rotation: 0, rotationSpeed: 0)
                 ]
                 return s
             }()),
-            ("猛晃鼠标眩晕", {
+            ("大招 · It's Jeff! 吞噬", {
                 var s = JeffRenderState()
-                s.action = .dizzy; s.time = 0.8; s.tiltAngle = 0.12; s.scale = 1.50
+                s.action = .itsJeffUlt; s.yawAngle = 0.42; s.actionTime = 1.08; s.whirlpoolScale = 1.32; s.scale = 0.98
                 s.particles = [
-                    JeffParticle(kind: .star, x: -16, y: 34, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0.2, rotationSpeed: 0),
-                    JeffParticle(kind: .star, x: 18, y: 36, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 0.9, rotation: -0.3, rotationSpeed: 0)
+                    JeffParticle(id: 8, kind: .droplet, x: -12, y: 14, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.1, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 9, kind: .droplet, x: 12, y: 16, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0)
                 ]
                 return s
             }()),
-            ("肥肚趴趴打盹", {
+            ("眩晕（高低眉 + 吐舌）", {
                 var s = JeffRenderState()
-                s.action = .napping; s.time = 0.5; s.scale = 1.50
+                s.action = .dizzy; s.yawAngle = 0.40; s.time = 0.7; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(kind: .zzz(false), x: 28, y: 24, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(kind: .zzz(true), x: 40, y: 38, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0.1, rotationSpeed: 0)
+                    JeffParticle(id: 10, kind: .star, x: -9, y: 21, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.05, rotation: 0.2, rotationSpeed: 0),
+                    JeffParticle(id: 11, kind: .star, x: 9, y: 22, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.9, rotation: -0.3, rotationSpeed: 0)
                 ]
                 return s
             }()),
-            ("唤醒惊吓", {
+            ("大肥肚趴趴睡（闭眼）", {
                 var s = JeffRenderState()
-                s.action = .startled; s.bounceOffset = 8; s.scale = 1.50
+                s.action = .napping; s.yawAngle = 0.65; s.time = 0.5; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(kind: .exclamation, x: 6, y: 38, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.1, rotation: 0, rotationSpeed: 0)
-                ]
-                return s
-            }()),
-            ("滚轮打滚", {
-                var s = JeffRenderState()
-                s.action = .rolling; s.rollAngle = -0.75; s.scale = 1.50
-                s.particles = [
-                    JeffParticle(kind: .sparkle, x: -30, y: 20, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(kind: .sparkle, x: 30, y: -16, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0, rotationSpeed: 0)
+                    JeffParticle(id: 12, kind: .zzz(false), x: 10, y: 16, z: 8, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 13, kind: .zzz(true), x: 15, y: 21, z: 8, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0.1, rotationSpeed: 0)
                 ]
                 return s
             }())
@@ -134,9 +114,13 @@ enum PreviewExporter {
             let col = i % 4
             let row = i / 4
             let cellX = CGFloat(40 + col * 244)
-            let cellY = CGFloat(height - 555 - row * 185)
-            drawCard(in: ctx, rect: CGRect(x: cellX, y: cellY, width: 224, height: 170), title: pose.0)
-            JeffRenderer.draw(in: ctx, center: CGPoint(x: cellX + 112, y: cellY + 92), state: pose.1)
+            let cellY = CGFloat(height - 320 - row * 265)
+            let cardRect = CGRect(x: cellX, y: cellY, width: 224, height: 245)
+            drawCard(in: ctx, rect: cardRect, title: pose.0)
+
+            controller.apply(state: pose.1, immediateExpressions: true)
+            let snap = renderer.snapshot(atTime: Double(i + 1) * 0.1, with: CGSize(width: 440, height: 440), antialiasingMode: .multisampling4X)
+            snap.draw(in: NSRect(x: cellX + 4, y: cellY + 26, width: 216, height: 216))
         }
 
         NSGraphicsContext.restoreGraphicsState()
@@ -148,6 +132,23 @@ enum PreviewExporter {
     }
 
     static func renderAppIcon(to outputPath: String) throws {
+        let controller = Jeff3DSceneController(transparentBackground: true)
+        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = controller.scene
+        renderer.pointOfView = controller.cameraNode
+
+        var state = JeffRenderState()
+        state.action = .joyfulSplash
+        state.actionTime = 0.24
+        state.yawAngle = 0.44
+        state.scale = 1.24
+        state.particles = [
+            JeffParticle(id: 1, kind: .heart, x: 11, y: 20, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.1, rotation: 0.15, rotationSpeed: 0),
+            JeffParticle(id: 2, kind: .healingBubble, x: -12, y: 17, z: 8, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0, rotationSpeed: 0)
+        ]
+        controller.apply(state: state, immediateExpressions: true)
+        let snap = renderer.snapshot(atTime: 0.1, with: CGSize(width: 512, height: 512), antialiasingMode: .multisampling4X)
+
         let size = 512
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
@@ -178,23 +179,14 @@ enum PreviewExporter {
         ctx.clip()
 
         let colors = [
-            NSColor(srgbRed: 0.78, green: 0.93, blue: 0.99, alpha: 1.0).cgColor,
-            NSColor(srgbRed: 0.94, green: 0.98, blue: 1.00, alpha: 1.0).cgColor
+            NSColor(srgbRed: 0.74, green: 0.92, blue: 0.99, alpha: 1.0).cgColor,
+            NSColor(srgbRed: 0.95, green: 0.98, blue: 1.00, alpha: 1.0).cgColor
         ] as CFArray
         if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
             ctx.drawLinearGradient(grad, start: CGPoint(x: 256, y: 32), end: CGPoint(x: 256, y: 480), options: [])
         }
+        snap.draw(in: NSRect(x: 28, y: 20, width: 456, height: 456))
         ctx.restoreGState()
-
-        var state = JeffRenderState()
-        state.outfit = .classic
-        state.action = .happyBounce
-        state.scale = 5.0
-        state.particles = [
-            JeffParticle(kind: .heart, x: 20, y: 28, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 1.1, rotation: 0.15, rotationSpeed: 0),
-            JeffParticle(kind: .bubble, x: -26, y: 26, vx: 0, vy: 0, age: 0.2, lifetime: 1, scale: 0.95, rotation: 0, rotationSpeed: 0)
-        ]
-        JeffRenderer.draw(in: ctx, center: CGPoint(x: 252, y: 242), state: state)
 
         NSGraphicsContext.restoreGraphicsState()
 

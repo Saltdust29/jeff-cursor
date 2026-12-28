@@ -2,8 +2,14 @@ import AppKit
 import Foundation
 import QuartzCore
 
-/// Drives Jeff's VSync-locked (60/120Hz ProMotion) frame-rate-independent spring physics,
-/// smooth jitter-free cursor following, global mouse/click/scroll/shake detection, and particles.
+/// Drives 3D Jeff's VSync-locked (60/120Hz ProMotion) physics and authentic Marvel Rivals skill state machine:
+/// - Left-click / hold: Joyful Splash (continuous sparkling water stream!)
+/// - Right-click: Healing Bubble (puffed cheeks + glowing 3D aqua orb!)
+/// - Middle-click / menu: It's Jeff! Ultimate (whirlpool dive -> breach chomp -> full-belly wiggle!)
+/// - Fast cursor movement: Hide & Seek dorsal-fin water dash + breach hop!
+/// - Shake cursor: Dizzy o_O brows + sideways tongue + orbiting stars!
+/// - Idle: Curious lobby puppy head-tilt -> cozy closed-eye belly sploot nap!
+/// (Scroll-wheel roll intentionally removed.)
 final class JeffEngine: NSObject {
     private(set) var position: CGPoint
     private(set) var velocity: CGPoint = .zero
@@ -18,20 +24,24 @@ final class JeffEngine: NSObject {
     private var lastMousePos: CGPoint
     private var idleSeconds: CGFloat = 0
     private var prevMouseButtons: Int = 0
+    private var nextParticleID: UInt64 = 1
 
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
 
-    // Action & secondary motion timers
+    // Action & secondary timers
     private var actionDuration: CGFloat = 0
     private var blinkTimer: CGFloat = 2.8
     private var blinkProgress: CGFloat = -1
+    private var curiousTiltTimer: CGFloat = 3.5
+    private var curiousTiltTarget: CGFloat = 0
     private var zzzSpawnTimer: CGFloat = 0
     private var splashSpawnTimer: CGFloat = 0
+    private var jetSpawnTimer: CGFloat = 0
     private var dizzyStarTimer: CGFloat = 0
-    private var rollVelocity: CGFloat = 0
-    private var tagAngularVel: CGFloat = 0
+    private var ultBreachBurstDone = false
+    private var ultVictoryBurstDone = false
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
@@ -39,15 +49,13 @@ final class JeffEngine: NSObject {
     override init() {
         let mouse = NSEvent.mouseLocation
         self.lastMousePos = mouse
-        self.position = CGPoint(x: mouse.x - 52, y: mouse.y - 36)
+        self.position = CGPoint(x: mouse.x - 58, y: mouse.y - 38)
         super.init()
         syncSettings()
     }
 
     func syncSettings() {
-        let s = JeffSettings.shared
-        renderState.outfit = s.outfit
-        renderState.scale = s.sizePreset.scale
+        renderState.scale = JeffSettings.shared.sizePreset.scale
     }
 
     func start(hostView: NSView) {
@@ -55,7 +63,8 @@ final class JeffEngine: NSObject {
         lastTickTime = CACurrentMediaTime()
         lastMousePos = NSEvent.mouseLocation
 
-        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .scrollWheel]
+        // Monitor left/right/middle clicks globally (no scroll-wheel roll!)
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             self?.handleEvent(event)
         }
@@ -64,7 +73,6 @@ final class JeffEngine: NSObject {
             return event
         }
 
-        // Prefer native VSync-locked CADisplayLink (120Hz ProMotion on Apple Silicon!)
         if #available(macOS 14.0, *) {
             let link = hostView.displayLink(target: self, selector: #selector(displayLinkTick(_:)))
             link.add(to: .main, forMode: .common)
@@ -101,46 +109,63 @@ final class JeffEngine: NSObject {
         stepFrame(now: link.timestamp > 0 ? link.timestamp : CACurrentMediaTime())
     }
 
-    // MARK: - Manual Cute Triggers (Menu Bar)
+    // MARK: - Marvel Rivals Skill Triggers
 
-    func triggerHappyBounce() {
-        enterAction(.happyBounce, duration: 0.52)
-        renderState.squashX = 0.85
-        renderState.squashY = 1.20
-        spawnBurst(kind: .heart, count: 2, spreadX: 18, baseY: 24)
-        spawnBurst(kind: .sparkle, count: 2, spreadX: 26, baseY: 18)
+    /// Left-Click: Joyful Splash (quick happy spray burst, or continuous stream while held!)
+    func triggerJoyfulSplash() {
+        enterAction(.joyfulSplash, duration: 0.56)
+        renderState.squashX = 0.90
+        renderState.squashY = 1.12
+        jetSpawnTimer = 0
+        spawnWaterJetDroplet(count: 3)
+        spawnBurst(kind: .sparkle, count: 1, spreadX: 9, baseY: 16)
     }
 
-    func triggerBubbleSpit() {
-        enterAction(.bubbleSpit, duration: 0.58)
-        renderState.squashX = 1.15
-        renderState.squashY = 0.87
+    /// Right-Click: Healing Bubble (big glowing translucent 3D aqua orb!)
+    func triggerHealingBubble() {
+        enterAction(.healingBubble, duration: 0.62)
+        renderState.squashX = 1.14
+        renderState.squashY = 0.88
         if JeffSettings.shared.particlesEnabled {
-            let dir = renderState.facing
-            for i in 0..<3 {
-                renderState.particles.append(JeffParticle(
-                    kind: .bubble,
-                    x: dir * (28 + CGFloat(i) * 5),
-                    y: -2 + CGFloat.random(in: -3...5),
-                    vx: dir * CGFloat.random(in: 45...82),
-                    vy: CGFloat.random(in: 22...54),
-                    age: 0,
-                    lifetime: CGFloat.random(in: 0.85...1.25),
-                    scale: CGFloat.random(in: 0.74...1.18),
-                    rotation: 0,
-                    rotationSpeed: 0
-                ))
+            let dirX = sin(renderState.yawAngle)
+            let dirZ = cos(renderState.yawAngle)
+            // Main glowing Healing Bubble orb
+            appendParticle(
+                kind: .healingBubble,
+                x: dirX * 13.5,
+                y: 10.5,
+                z: dirZ * 13.5,
+                vx: dirX * 15.0,
+                vy: 10.0,
+                vz: dirZ * 12.0,
+                lifetime: 1.35,
+                scale: 1.08
+            )
+            // Trailing mini bubbles
+            for _ in 0..<2 {
+                appendParticle(
+                    kind: .waterJet,
+                    x: dirX * 12.0 + CGFloat.random(in: -2...2),
+                    y: 9.5 + CGFloat.random(in: -1.5...2.5),
+                    z: dirZ * 12.0,
+                    vx: dirX * CGFloat.random(in: 18...26),
+                    vy: CGFloat.random(in: 11...18),
+                    vz: dirZ * CGFloat.random(in: 12...20),
+                    lifetime: CGFloat.random(in: 0.65...0.95),
+                    scale: CGFloat.random(in: 0.55...0.85)
+                )
             }
         }
     }
 
-    func triggerRoll(direction: CGFloat = 1.0) {
-        if renderState.action != .rolling {
-            renderState.rollAngle = 0
-        }
-        enterAction(.rolling, duration: 0.65)
-        rollVelocity = direction * 11.5
-        spawnBurst(kind: .sparkle, count: 2, spreadX: 22, baseY: 10)
+    /// Middle-Click / Menu: Ultimate "It's Jeff!" (Whirlpool Dive -> Giant Chomp Breach -> Full-Belly Wiggle!)
+    func triggerItsJeffUlt() {
+        enterAction(.itsJeffUlt, duration: 2.40)
+        renderState.diveBlend = 0
+        renderState.whirlpoolScale = 0.75
+        ultBreachBurstDone = false
+        ultVictoryBurstDone = false
+        spawnBurst(kind: .droplet, count: 6, spreadX: 11, baseY: 5)
     }
 
     func triggerNap() {
@@ -154,18 +179,16 @@ final class JeffEngine: NSObject {
         guard JeffSettings.shared.isVisible else { return }
         switch event.type {
         case .leftMouseDown:
-            if renderState.action != .dizzy && renderState.action != .finDive {
-                triggerHappyBounce()
+            if renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
+                triggerJoyfulSplash()
             }
         case .rightMouseDown:
-            if renderState.action != .dizzy {
-                triggerBubbleSpit()
+            if renderState.action != .dizzy && renderState.action != .itsJeffUlt {
+                triggerHealingBubble()
             }
-        case .scrollWheel:
-            let delta = abs(event.scrollingDeltaY) > 0.1 ? event.scrollingDeltaY : event.scrollingDeltaX
-            if abs(delta) > 1.2 && renderState.action != .dizzy {
-                let dir: CGFloat = (delta > 0 ? -1.0 : 1.0) * renderState.facing
-                triggerRoll(direction: dir)
+        case .otherMouseDown:
+            if event.buttonNumber == 2 && renderState.action != .itsJeffUlt {
+                triggerItsJeffUlt()
             }
         default:
             break
@@ -178,12 +201,10 @@ final class JeffEngine: NSObject {
         actionDuration = duration
     }
 
-    // MARK: - VSync-Locked Frame-Rate-Independent Update Loop
+    // MARK: - Main VSync Update Loop
 
     private func stepFrame(now: CFTimeInterval) {
-        let rawDt = now - lastTickTime
-        // Guard against first frame or sleep spikes
-        let dt = CGFloat(min(max(rawDt, 1.0 / 240.0), 1.0 / 24.0))
+        let dt = CGFloat(min(max(now - lastTickTime, 1.0 / 240.0), 1.0 / 24.0))
         lastTickTime = now
 
         syncSettings()
@@ -199,57 +220,58 @@ final class JeffEngine: NSObject {
         let buttons = NSEvent.pressedMouseButtons
         let leftJustPressed = (buttons & 1) != 0 && (prevMouseButtons & 1) == 0
         let rightJustPressed = (buttons & 2) != 0 && (prevMouseButtons & 2) == 0
+        let middleJustPressed = (buttons & 4) != 0 && (prevMouseButtons & 4) == 0
         let isLeftHeld = (buttons & 1) != 0
         prevMouseButtons = buttons
 
-        if leftJustPressed && renderState.action != .happyBounce && renderState.action != .dizzy && renderState.action != .finDive {
-            triggerHappyBounce()
-        } else if rightJustPressed && renderState.action != .bubbleSpit && renderState.action != .dizzy {
-            triggerBubbleSpit()
+        if leftJustPressed && renderState.action != .joyfulSplash && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
+            triggerJoyfulSplash()
+        } else if rightJustPressed && renderState.action != .healingBubble && renderState.action != .dizzy && renderState.action != .itsJeffUlt {
+            triggerHealingBubble()
+        } else if middleJustPressed && renderState.action != .itsJeffUlt {
+            triggerItsJeffUlt()
         }
 
-        // Idle & wake-up tracking
+        // Idle & wake-up
         if mouseMoveDist > 1.5 || buttons != 0 {
             if renderState.action == .napping {
-                enterAction(.startled, duration: 0.36)
-                renderState.squashX = 0.84
-                renderState.squashY = 1.22
-                spawnBurst(kind: .exclamation, count: 1, spreadX: 4, baseY: 32)
+                enterAction(.startled, duration: 0.42)
+                renderState.squashX = 0.86
+                renderState.squashY = 1.18
+                spawnBurst(kind: .exclamation, count: 1, spreadX: 2, baseY: 22)
             }
             idleSeconds = 0
         } else {
             idleSeconds += dt
         }
 
-        // Rapid horizontal shake detection -> Dizzy!
-        // Use velocity threshold rather than per-frame pixels so 120Hz & 60Hz feel identical!
+        // Rapid shake -> Dizzy!
         let mouseSpeedX = mouseDx / dt
         if abs(mouseSpeedX) > 900.0 {
             let dirX: CGFloat = mouseSpeedX > 0 ? 1 : -1
             if lastMoveDirX != 0 && dirX != lastMoveDirX {
                 shakeFlipTimes.append(now)
                 shakeFlipTimes = shakeFlipTimes.filter { now - $0 < 0.65 }
-                if shakeFlipTimes.count >= 4 && renderState.action != .dizzy {
+                if shakeFlipTimes.count >= 4 && renderState.action != .dizzy && renderState.action != .itsJeffUlt {
                     shakeFlipTimes.removeAll()
                     enterAction(.dizzy, duration: 2.1)
                     renderState.diveBlend = 0
-                    spawnBurst(kind: .star, count: 3, spreadX: 24, baseY: 28)
+                    spawnBurst(kind: .star, count: 3, spreadX: 10, baseY: 20)
                 }
             }
             lastMoveDirX = dirX
         }
 
-        // JITTER-FREE RADIAL RESTING RING:
-        // Anchor slightly below the pointer tip so Jeff never blocks clicks,
-        // and stop cleanly on a smooth ring of radius `restDistance` around it (zero sudden left/right flips!).
+        // Jitter-free radial resting ring below pointer
         let mode = JeffSettings.shared.followMode
-        let anchor = CGPoint(x: mouse.x, y: mouse.y - 16.0)
+        let anchor = CGPoint(x: mouse.x, y: mouse.y - 18.0)
         let vecX = position.x - anchor.x
         let vecY = position.y - anchor.y
         let distFromAnchor = hypot(vecX, vecY)
 
         let chaseDist = max(0, distFromAnchor - mode.restDistance)
-        if chaseDist > 2.0 && renderState.action != .dizzy && renderState.action != .napping {
+        let canMove = renderState.action != .dizzy && renderState.action != .napping && renderState.action != .itsJeffUlt
+        if chaseDist > 2.0 && canMove {
             let nx = (distFromAnchor > 0.001) ? (vecX / distFromAnchor) : -1.0
             let ny = (distFromAnchor > 0.001) ? (vecY / distFromAnchor) : 0.0
             let targetX = anchor.x + nx * mode.restDistance
@@ -258,7 +280,6 @@ final class JeffEngine: NSObject {
             let desiredVx = (targetX - position.x) * mode.stiffness
             let desiredVy = (targetY - position.y) * mode.stiffness
 
-            // Frame-rate-independent exponential smoothing (silky identical feel at 60Hz / 120Hz!)
             let alpha = 1.0 - exp(-14.0 * dt)
             velocity.x += (desiredVx - velocity.x) * alpha
             velocity.y += (desiredVy - velocity.y) * alpha
@@ -281,29 +302,36 @@ final class JeffEngine: NSObject {
         let speed = hypot(velocity.x, velocity.y)
         renderState.speedRatio = min(1.0, speed / 540.0)
 
-        // Smooth facing with hysteresis so Jeff never rapidly flips left/right near center
+        // Smooth 3D Hero Yaw
         let lookDx = mouse.x - position.x
         let lookDy = mouse.y - position.y
         if abs(velocity.x) > 45 {
             renderState.facing = velocity.x >= 0 ? 1.0 : -1.0
-        } else if abs(lookDx) > 24 {
+        } else if abs(lookDx) > 26 {
             renderState.facing = lookDx >= 0 ? 1.0 : -1.0
         }
-        let flipAlpha = 1.0 - exp(-15.0 * dt)
-        renderState.facingVisual += (renderState.facing - renderState.facingVisual) * flipAlpha
 
-        // Eye gaze toward cursor
+        let targetYaw: CGFloat
+        if renderState.action == .itsJeffUlt {
+            // Face hero 3/4 toward camera so player enjoys the giant chomp & victory wiggle!
+            targetYaw = renderState.facing * 0.42
+        } else if renderState.action == .joyfulSplash {
+            // Aim water stream toward cursor direction!
+            targetYaw = max(-1.18, min(1.18, atan2(lookDx, max(80.0, abs(lookDy) + 120.0)) * 1.15))
+        } else if speed > 35 {
+            let moveAngle = atan2(velocity.x, max(90.0, abs(velocity.y) * 0.45 + 140.0))
+            targetYaw = max(-1.28, min(1.28, moveAngle * 1.15))
+        } else {
+            targetYaw = renderState.facing * 0.52
+        }
+        renderState.yawAngle += (targetYaw - renderState.yawAngle) * (1.0 - exp(-10.0 * dt))
+
         let gazeDist = max(25.0, hypot(lookDx, lookDy))
-        renderState.lookX = (lookDx / gazeDist) * renderState.facing
-        renderState.lookY = (lookDy / gazeDist)
+        renderState.lookX = max(-1.0, min(1.0, lookDx / gazeDist))
+        renderState.lookY = max(-1.0, min(1.0, lookDy / gazeDist))
 
-        // State machine
         updateActionState(dt: dt, speed: speed, chaseDist: chaseDist, isLeftHeld: isLeftHeld)
-
-        // Secondary motion (frame-rate independent)
-        updateSecondaryMotion(dt: dt, speed: speed)
-
-        // Particles
+        updateSecondaryMotion(dt: dt)
         updateParticles(dt: dt)
 
         onUpdate?(position, renderState)
@@ -311,8 +339,57 @@ final class JeffEngine: NSObject {
 
     private func updateActionState(dt: CGFloat, speed: CGFloat, chaseDist: CGFloat, isLeftHeld: Bool) {
         switch renderState.action {
-        case .happyBounce, .bubbleSpit, .startled:
+        case .joyfulSplash:
+            // Keep spraying sparkling Joyful Splash stream while left mouse is held!
+            jetSpawnTimer -= dt
+            if jetSpawnTimer <= 0 {
+                jetSpawnTimer = 0.055
+                spawnWaterJetDroplet(count: 2)
+            }
+            if isLeftHeld {
+                renderState.actionTime = min(renderState.actionTime, actionDuration * 0.5)
+                return
+            }
             if renderState.actionTime >= actionDuration {
+                renderState.action = (speed > 26) ? .walking : .idle
+                renderState.actionTime = 0
+            }
+            return
+
+        case .healingBubble, .startled:
+            if renderState.actionTime >= actionDuration {
+                renderState.action = (speed > 26) ? .walking : .idle
+                renderState.actionTime = 0
+            }
+            return
+
+        case .itsJeffUlt:
+            let ut = renderState.actionTime
+            if ut < 0.72 {
+                // Expanding swirling whirlpool warning ring!
+                let p = min(1.0, ut / 0.72)
+                renderState.whirlpoolScale = 0.8 + 0.58 * p
+                splashSpawnTimer -= dt
+                if splashSpawnTimer <= 0 {
+                    splashSpawnTimer = 0.08
+                    spawnBurst(kind: .droplet, count: 2, spreadX: 11, baseY: 4)
+                }
+            } else if ut < 1.48 {
+                renderState.whirlpoolScale = 1.38
+                if !ultBreachBurstDone {
+                    ultBreachBurstDone = true
+                    spawnBurst(kind: .droplet, count: 7, spreadX: 12, baseY: 8)
+                }
+            } else {
+                renderState.whirlpoolScale = max(0.8, 1.38 - (ut - 1.48) * 0.6)
+                if !ultVictoryBurstDone {
+                    ultVictoryBurstDone = true
+                    spawnBurst(kind: .heart, count: 2, spreadX: 10, baseY: 20)
+                    spawnBurst(kind: .sparkle, count: 3, spreadX: 13, baseY: 16)
+                }
+            }
+            if ut >= actionDuration {
+                renderState.whirlpoolScale = 1.0
                 renderState.action = (speed > 26) ? .walking : .idle
                 renderState.actionTime = 0
             }
@@ -322,20 +399,10 @@ final class JeffEngine: NSObject {
             dizzyStarTimer -= dt
             if dizzyStarTimer <= 0 {
                 dizzyStarTimer = 0.28
-                spawnBurst(kind: .star, count: 1, spreadX: 24, baseY: 28)
+                spawnBurst(kind: .star, count: 1, spreadX: 10, baseY: 20)
             }
             if renderState.actionTime >= actionDuration {
                 renderState.action = .idle
-                renderState.actionTime = 0
-            }
-            return
-
-        case .rolling:
-            renderState.rollAngle += rollVelocity * dt
-            rollVelocity *= exp(-3.2 * dt)
-            if renderState.actionTime >= actionDuration || abs(rollVelocity) < 0.8 {
-                renderState.rollAngle = 0
-                renderState.action = (speed > 26) ? .walking : .idle
                 renderState.actionTime = 0
             }
             return
@@ -346,18 +413,18 @@ final class JeffEngine: NSObject {
                 zzzSpawnTimer = 1.15
                 if JeffSettings.shared.particlesEnabled {
                     let isBig = Bool.random()
-                    renderState.particles.append(JeffParticle(
+                    let dirX = sin(renderState.yawAngle)
+                    appendParticle(
                         kind: .zzz(isBig),
-                        x: renderState.facing * 24,
-                        y: 14,
-                        vx: renderState.facing * CGFloat.random(in: 6...14),
-                        vy: CGFloat.random(in: 18...26),
-                        age: 0,
+                        x: dirX * 10,
+                        y: 15,
+                        z: 8,
+                        vx: dirX * CGFloat.random(in: 2...5),
+                        vy: CGFloat.random(in: 7...11),
+                        vz: 0,
                         lifetime: 1.8,
-                        scale: 1.0,
-                        rotation: CGFloat.random(in: -0.15...0.15),
-                        rotationSpeed: 0
-                    ))
+                        scale: 1.0
+                    )
                 }
             }
             return
@@ -366,29 +433,31 @@ final class JeffEngine: NSObject {
             splashSpawnTimer -= dt
             if splashSpawnTimer <= 0 {
                 splashSpawnTimer = 0.075
-                spawnWaterDroplet(behind: true)
+                spawnWaterDroplet()
             }
-            if chaseDist < 55 && speed < 240 {
+            if chaseDist < 58 && speed < 245 {
+                // Iconic Hide & Seek breach leap out of the water!
                 renderState.action = .walking
                 renderState.actionTime = 0
-                renderState.squashX = 0.85
+                renderState.bounceOffset = 14.0
+                renderState.squashX = 0.86
                 renderState.squashY = 1.18
-                spawnBurst(kind: .droplet, count: 4, spreadX: 26, baseY: 4)
+                spawnBurst(kind: .droplet, count: 6, spreadX: 10, baseY: 6)
             }
             return
 
-        case .idle, .walking, .dragging:
+        case .idle, .walking:
             break
         }
 
-        if JeffSettings.shared.finDiveEnabled && (chaseDist > 195 || speed > 580) {
+        if JeffSettings.shared.finDiveEnabled && (chaseDist > 200 || speed > 590) {
             enterAction(.finDive, duration: 99)
-            spawnBurst(kind: .droplet, count: 5, spreadX: 26, baseY: 2)
+            spawnBurst(kind: .droplet, count: 6, spreadX: 10, baseY: 4)
             return
         }
 
-        if isLeftHeld && speed > 32 {
-            renderState.action = .dragging
+        if isLeftHeld {
+            triggerJoyfulSplash()
             return
         }
 
@@ -402,39 +471,35 @@ final class JeffEngine: NSObject {
         }
     }
 
-    private func updateSecondaryMotion(dt: CGFloat, speed: CGFloat) {
-        if renderState.action == .walking || renderState.action == .dragging {
-            renderState.walkPhase += dt * (8.5 + renderState.speedRatio * 10.5)
+    private func updateSecondaryMotion(dt: CGFloat) {
+        if renderState.action == .walking {
+            renderState.walkPhase += dt * (9.5 + renderState.speedRatio * 11.5)
         } else {
             renderState.walkPhase *= exp(-6.0 * dt)
         }
 
         let targetDive: CGFloat = (renderState.action == .finDive) ? 1.0 : 0.0
-        renderState.diveBlend += (targetDive - renderState.diveBlend) * (1.0 - exp(-14.0 * dt))
+        renderState.diveBlend += (targetDive - renderState.diveBlend) * (1.0 - exp(-12.0 * dt))
 
         switch renderState.action {
-        case .happyBounce:
-            let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
-            renderState.bounceOffset = sin(p * .pi) * 18.0
         case .startled:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
-            renderState.bounceOffset = sin(p * .pi) * 14.0
-        case .bubbleSpit:
+            renderState.bounceOffset = sin(p * .pi) * 16.0
+        case .healingBubble:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
-            renderState.bounceOffset = sin(p * .pi) * 6.0
+            renderState.bounceOffset = sin(p * .pi) * 7.5
+        case .joyfulSplash:
+            let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
+            renderState.bounceOffset = sin(p * .pi) * 5.0
         default:
-            renderState.bounceOffset *= exp(-12.0 * dt)
+            renderState.bounceOffset *= exp(-10.0 * dt)
         }
 
         let targetTilt: CGFloat
-        if renderState.action == .dragging {
-            targetTilt = -0.18 + sin(renderState.time * 18.0) * 0.06
-        } else if renderState.action == .dizzy {
-            targetTilt = sin(renderState.time * 14.0) * 0.16
-        } else if renderState.action == .napping {
+        if renderState.action == .napping || renderState.action == .dizzy || renderState.action == .itsJeffUlt {
             targetTilt = 0.0
         } else {
-            targetTilt = max(-0.22, min(0.22, velocity.y / 950.0))
+            targetTilt = max(-0.24, min(0.24, velocity.y / 950.0))
         }
         renderState.tiltAngle += (targetTilt - renderState.tiltAngle) * (1.0 - exp(-12.0 * dt))
 
@@ -442,18 +507,30 @@ final class JeffEngine: NSObject {
         renderState.squashX += (1.0 - renderState.squashX) * sqAlpha
         renderState.squashY += (1.0 - renderState.squashY) * sqAlpha
 
-        let accelPush = -velocity.x * renderState.facing * 0.0018
-        let targetTag = max(-0.6, min(0.6, accelPush))
-        let springForce = (targetTag - renderState.tagSwing) * 45.0 - tagAngularVel * 6.5
-        tagAngularVel += springForce * dt
-        renderState.tagSwing += tagAngularVel * dt
+        // Lobby curious puppy head-tilt during idle!
+        if renderState.action == .idle {
+            curiousTiltTimer -= dt
+            if curiousTiltTimer <= 0 {
+                if abs(curiousTiltTarget) > 0.1 {
+                    curiousTiltTarget = 0
+                    curiousTiltTimer = CGFloat.random(in: 3.0...5.5)
+                } else {
+                    curiousTiltTarget = Bool.random() ? 1.0 : -1.0
+                    curiousTiltTimer = CGFloat.random(in: 1.4...2.2)
+                }
+            }
+        } else {
+            curiousTiltTarget = 0
+        }
+        renderState.curiousTilt += (curiousTiltTarget - renderState.curiousTilt) * (1.0 - exp(-5.5 * dt))
 
+        // Natural blinking
         if blinkProgress >= 0 {
             blinkProgress += dt / 0.15
             if blinkProgress >= 1.0 {
                 blinkProgress = -1
                 renderState.blinkAmount = 0
-                blinkTimer = CGFloat.random(in: 2.3...5.2)
+                blinkTimer = CGFloat.random(in: 2.2...5.0)
             } else {
                 renderState.blinkAmount = sin(blinkProgress * .pi)
             }
@@ -465,41 +542,78 @@ final class JeffEngine: NSObject {
         }
     }
 
-    // MARK: - Particles
+    // MARK: - 3D Particles
+
+    private func appendParticle(
+        kind: ParticleKind,
+        x: CGFloat, y: CGFloat, z: CGFloat,
+        vx: CGFloat, vy: CGFloat, vz: CGFloat,
+        lifetime: CGFloat, scale: CGFloat
+    ) {
+        let id = nextParticleID
+        nextParticleID &+= 1
+        renderState.particles.append(JeffParticle(
+            id: id, kind: kind,
+            x: x, y: y, z: z,
+            vx: vx, vy: vy, vz: vz,
+            age: 0, lifetime: lifetime, scale: scale,
+            rotation: CGFloat.random(in: -0.35...0.35),
+            rotationSpeed: CGFloat.random(in: -2.5...2.5)
+        ))
+    }
+
+    private func spawnWaterJetDroplet(count: Int) {
+        guard JeffSettings.shared.particlesEnabled else { return }
+        let dirX = sin(renderState.yawAngle)
+        let dirZ = cos(renderState.yawAngle)
+        for _ in 0..<count {
+            let speed = CGFloat.random(in: 34...52)
+            appendParticle(
+                kind: .waterJet,
+                x: dirX * 13.0 + CGFloat.random(in: -1.4...1.4),
+                y: 9.8 + CGFloat.random(in: -1.2...1.5),
+                z: dirZ * 13.0 + CGFloat.random(in: -1.4...1.4),
+                vx: dirX * speed + CGFloat.random(in: -4...4),
+                vy: CGFloat.random(in: 5...14),
+                vz: dirZ * speed + CGFloat.random(in: -4...4),
+                lifetime: CGFloat.random(in: 0.36...0.56),
+                scale: CGFloat.random(in: 0.65...1.08)
+            )
+        }
+    }
 
     private func spawnBurst(kind: ParticleKind, count: Int, spreadX: CGFloat, baseY: CGFloat) {
         guard JeffSettings.shared.particlesEnabled else { return }
         for _ in 0..<count {
-            renderState.particles.append(JeffParticle(
+            appendParticle(
                 kind: kind,
                 x: CGFloat.random(in: -spreadX...spreadX),
-                y: baseY + CGFloat.random(in: -4...8),
-                vx: CGFloat.random(in: -32...32),
-                vy: CGFloat.random(in: 24...58),
-                age: 0,
+                y: baseY + CGFloat.random(in: -2...3),
+                z: CGFloat.random(in: 2...10),
+                vx: CGFloat.random(in: -12...12),
+                vy: CGFloat.random(in: 10...22),
+                vz: CGFloat.random(in: -4...6),
                 lifetime: CGFloat.random(in: 0.65...1.05),
-                scale: CGFloat.random(in: 0.78...1.12),
-                rotation: CGFloat.random(in: -0.35...0.35),
-                rotationSpeed: CGFloat.random(in: -2.2...2.2)
-            ))
+                scale: CGFloat.random(in: 0.78...1.12)
+            )
         }
     }
 
-    private func spawnWaterDroplet(behind: Bool) {
+    private func spawnWaterDroplet() {
         guard JeffSettings.shared.particlesEnabled else { return }
-        let backDir = -renderState.facing
-        renderState.particles.append(JeffParticle(
+        let backX = -sin(renderState.yawAngle)
+        let backZ = -cos(renderState.yawAngle)
+        appendParticle(
             kind: .droplet,
-            x: (behind ? backDir * 20 : 0) + CGFloat.random(in: -8...8),
-            y: -6 + CGFloat.random(in: -4...6),
-            vx: backDir * CGFloat.random(in: 28...65) + CGFloat.random(in: -12...12),
-            vy: CGFloat.random(in: 30...68),
-            age: 0,
+            x: backX * 8 + CGFloat.random(in: -4...4),
+            y: 3.5 + CGFloat.random(in: -1...2),
+            z: backZ * 8 + CGFloat.random(in: -4...4),
+            vx: backX * CGFloat.random(in: 10...24) + CGFloat.random(in: -6...6),
+            vy: CGFloat.random(in: 14...28),
+            vz: backZ * CGFloat.random(in: 8...18),
             lifetime: CGFloat.random(in: 0.35...0.58),
-            scale: CGFloat.random(in: 0.65...1.05),
-            rotation: 0,
-            rotationSpeed: 0
-        ))
+            scale: CGFloat.random(in: 0.7...1.1)
+        )
     }
 
     private func updateParticles(dt: CGFloat) {
@@ -508,16 +622,22 @@ final class JeffEngine: NSObject {
             renderState.particles[i].age += dt
             renderState.particles[i].x += renderState.particles[i].vx * dt
             renderState.particles[i].y += renderState.particles[i].vy * dt
+            renderState.particles[i].z += renderState.particles[i].vz * dt
             renderState.particles[i].rotation += renderState.particles[i].rotationSpeed * dt
 
             switch renderState.particles[i].kind {
             case .droplet:
-                renderState.particles[i].vy -= 180.0 * dt
-            case .bubble:
-                renderState.particles[i].vx *= exp(-1.8 * dt)
-                renderState.particles[i].vy += 12.0 * dt
+                renderState.particles[i].vy -= 72.0 * dt
+            case .waterJet:
+                renderState.particles[i].vy -= 42.0 * dt
+            case .healingBubble:
+                renderState.particles[i].vx *= exp(-2.4 * dt)
+                renderState.particles[i].vz *= exp(-2.4 * dt)
+                renderState.particles[i].vy *= exp(-1.6 * dt)
+                renderState.particles[i].vy += 2.5 * dt
             default:
                 renderState.particles[i].vx *= exp(-2.2 * dt)
+                renderState.particles[i].vz *= exp(-2.2 * dt)
             }
         }
         renderState.particles.removeAll { $0.age >= $0.lifetime }

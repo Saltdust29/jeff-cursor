@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
             button.image = makeSharkFinMenuIcon()
-            button.toolTip = "JeffCursor · 陆行鲨杰夫光标"
+            button.toolTip = "JeffCursor 3D · 漫威争锋陆行鲨杰夫"
         }
         rebuildMenu()
     }
@@ -50,13 +50,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let settings = JeffSettings.shared
 
-        // Header
-        let titleItem = NSMenuItem(title: "🦈 陆行鲨杰夫光标 (JeffCursor)", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "🦈 3D 陆行鲨杰夫光标 (Marvel Rivals)", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
         menu.addItem(.separator())
 
-        // Show / Hide toggle
         let toggleItem = NSMenuItem(
             title: settings.isVisible ? "隐藏杰夫" : "召唤杰夫",
             action: #selector(toggleVisibility),
@@ -64,19 +62,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         toggleItem.target = self
         menu.addItem(toggleItem)
-
-        // Outfits submenu
-        let outfitMenuItem = NSMenuItem(title: "换装皮肤", action: nil, keyEquivalent: "")
-        let outfitSubmenu = NSMenu()
-        for outfit in JeffOutfit.allCases {
-            let item = NSMenuItem(title: outfit.displayName, action: #selector(selectOutfit(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = outfit
-            item.state = (settings.outfit == outfit) ? .on : .off
-            outfitSubmenu.addItem(item)
-        }
-        outfitMenuItem.submenu = outfitSubmenu
-        menu.addItem(outfitMenuItem)
 
         // Size submenu
         let sizeMenuItem = NSMenuItem(title: "体型大小", action: nil, keyEquivalent: "")
@@ -106,52 +91,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        // Feature toggles
-        let diveItem = NSMenuItem(title: "快速移动潜行冲刺 (Hide & Seek)", action: #selector(toggleFinDive), keyEquivalent: "")
+        let diveItem = NSMenuItem(title: "快速移动潜行游动 (Hide & Seek)", action: #selector(toggleFinDive), keyEquivalent: "")
         diveItem.target = self
         diveItem.state = settings.finDiveEnabled ? .on : .off
         menu.addItem(diveItem)
 
-        let particlesItem = NSMenuItem(title: "泡泡与爱心粒子特效", action: #selector(toggleParticles), keyEquivalent: "")
+        let particlesItem = NSMenuItem(title: "3D 水柱 / 治愈泡泡与特效粒子", action: #selector(toggleParticles), keyEquivalent: "")
         particlesItem.target = self
         particlesItem.state = settings.particlesEnabled ? .on : .off
         menu.addItem(particlesItem)
 
         menu.addItem(.separator())
 
-        // Playful actions
-        let playMenuItem = NSMenuItem(title: "逗逗杰夫", action: nil, keyEquivalent: "")
-        let playSubmenu = NSMenu()
+        // Marvel Rivals In-Game Skills Menu (no scroll roll!)
+        let skillMenuItem = NSMenuItem(title: "释放杰夫技能", action: nil, keyEquivalent: "")
+        let skillSubmenu = NSMenu()
 
-        let hopItem = NSMenuItem(title: "开心咬一口 🦈", action: #selector(actionBounce), keyEquivalent: "")
-        hopItem.target = self
-        playSubmenu.addItem(hopItem)
+        let splashItem = NSMenuItem(title: "左键 · 欢乐水柱 (Joyful Splash) 💦", action: #selector(actionSplash), keyEquivalent: "")
+        splashItem.target = self
+        skillSubmenu.addItem(splashItem)
 
-        let bubbleItem = NSMenuItem(title: "吐治疗泡泡 🫧", action: #selector(actionBubble), keyEquivalent: "")
+        let bubbleItem = NSMenuItem(title: "右键 · 治愈泡泡 (Healing Bubble) 🫧", action: #selector(actionBubble), keyEquivalent: "")
         bubbleItem.target = self
-        playSubmenu.addItem(bubbleItem)
+        skillSubmenu.addItem(bubbleItem)
 
-        let rollItem = NSMenuItem(title: "翻个跟头 🌀", action: #selector(actionRoll), keyEquivalent: "")
-        rollItem.target = self
-        playSubmenu.addItem(rollItem)
+        let ultItem = NSMenuItem(title: "大招 · It's Jeff! 惊涛骇浪吞噬 🌊", action: #selector(actionUlt), keyEquivalent: "")
+        ultItem.target = self
+        skillSubmenu.addItem(ultItem)
 
-        let napItem = NSMenuItem(title: "趴下打盹 💤", action: #selector(actionNap), keyEquivalent: "")
+        let napItem = NSMenuItem(title: "大肥肚趴下打盹 💤", action: #selector(actionNap), keyEquivalent: "")
         napItem.target = self
-        playSubmenu.addItem(napItem)
+        skillSubmenu.addItem(napItem)
 
-        playMenuItem.submenu = playSubmenu
-        menu.addItem(playMenuItem)
+        skillMenuItem.submenu = skillSubmenu
+        menu.addItem(skillMenuItem)
 
         menu.addItem(.separator())
 
-        // Tips
-        let tipItem = NSMenuItem(title: "提示：左键咬咬 / 右键吐泡泡 / 滚轮打滚 / 晃鼠标眩晕", action: nil, keyEquivalent: "")
+        let tipItem = NSMenuItem(title: "左键喷水 / 右键吐泡泡 / 中键大招 / 甩鼠标潜行 / 晃鼠标眩晕", action: nil, keyEquivalent: "")
         tipItem.isEnabled = false
         menu.addItem(tipItem)
 
         menu.addItem(.separator())
 
-        // Quit
         let quitItem = NSMenuItem(title: "退出杰夫光标", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -165,18 +147,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         JeffSettings.shared.isVisible.toggle()
         if JeffSettings.shared.isVisible {
             overlayWindow.orderFrontRegardless()
-            engine.triggerHappyBounce()
+            engine.triggerJoyfulSplash()
         } else {
             overlayWindow.orderOut(nil)
         }
-        rebuildMenu()
-    }
-
-    @objc private func selectOutfit(_ sender: NSMenuItem) {
-        guard let outfit = sender.representedObject as? JeffOutfit else { return }
-        JeffSettings.shared.outfit = outfit
-        engine.syncSettings()
-        engine.triggerHappyBounce()
         rebuildMenu()
     }
 
@@ -203,19 +177,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
-    @objc private func actionBounce() {
+    @objc private func actionSplash() {
         ensureVisible()
-        engine.triggerHappyBounce()
+        engine.triggerJoyfulSplash()
     }
 
     @objc private func actionBubble() {
         ensureVisible()
-        engine.triggerBubbleSpit()
+        engine.triggerHealingBubble()
     }
 
-    @objc private func actionRoll() {
+    @objc private func actionUlt() {
         ensureVisible()
-        engine.triggerRoll(direction: 1.0)
+        engine.triggerItsJeffUlt()
     }
 
     @objc private func actionNap() {
@@ -235,8 +209,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - Custom Native Template Menu Bar Icon (Shark Fin + Ripple)
-
     private func makeSharkFinMenuIcon() -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: false) { _ in
@@ -247,7 +219,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
 
-            // Cute shark dorsal fin silhouette
             let fin = CGMutablePath()
             fin.move(to: CGPoint(x: 4.0, y: 4.5))
             fin.addQuadCurve(to: CGPoint(x: 6.0, y: 15.0), control: CGPoint(x: 3.5, y: 11.5))
@@ -256,7 +227,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ctx.addPath(fin)
             ctx.fillPath()
 
-            // Cute wave line underneath
             let wave = CGMutablePath()
             wave.move(to: CGPoint(x: 2.0, y: 3.0))
             wave.addQuadCurve(to: CGPoint(x: 6.5, y: 3.2), control: CGPoint(x: 4.2, y: 5.0))

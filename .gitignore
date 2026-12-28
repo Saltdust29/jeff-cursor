@@ -4,3 +4,6 @@ dist/
 .DS_Store
 *.xcuserstate
 *.xcodeproj
+# Local 3D Marvel Rivals assets (kept local, excluded from public GitHub)
+Sources/JeffCursor/Resources/Jeff3D/
+

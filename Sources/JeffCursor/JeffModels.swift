@@ -1,60 +1,7 @@
 import AppKit
 import Foundation
 
-// MARK: - Outfits & User Settings (3 Marvel Rivals-inspired skins, no Sakura)
-
-enum JeffOutfit: String, CaseIterable, Codable {
-    case classic = "classic"
-    case sunshine = "sunshine"
-    case sheep = "sheep"
-
-    var displayName: String {
-        switch self {
-        case .classic: return "经典大肥鲨 (Marvel Rivals)"
-        case .sunshine: return "墨镜观光鲨"
-        case .sheep: return "咩咩睡衣鲨"
-        }
-    }
-
-    /// Dusty steel-grey-blue shark skin matching Marvel Rivals Jeff
-    var bodyTopColor: NSColor {
-        switch self {
-        case .classic, .sunshine:
-            return NSColor(srgbRed: 0.45, green: 0.58, blue: 0.71, alpha: 1.0) // #7394B5
-        case .sheep:
-            return NSColor(srgbRed: 0.48, green: 0.60, blue: 0.72, alpha: 1.0)
-        }
-    }
-
-    var bodyShadowColor: NSColor {
-        switch self {
-        case .classic, .sunshine:
-            return NSColor(srgbRed: 0.34, green: 0.46, blue: 0.59, alpha: 1.0) // #577596
-        case .sheep:
-            return NSColor(srgbRed: 0.37, green: 0.48, blue: 0.60, alpha: 1.0)
-        }
-    }
-
-    var bodyHighlightColor: NSColor {
-        NSColor(srgbRed: 0.61, green: 0.74, blue: 0.85, alpha: 1.0)
-    }
-
-    var bellyColor: NSColor {
-        NSColor(srgbRed: 0.95, green: 0.97, blue: 0.99, alpha: 1.0) // Creamy soft white potbelly
-    }
-
-    var bellyShadowColor: NSColor {
-        NSColor(srgbRed: 0.84, green: 0.89, blue: 0.94, alpha: 1.0)
-    }
-
-    var outlineColor: NSColor {
-        NSColor(srgbRed: 0.16, green: 0.21, blue: 0.29, alpha: 1.0) // #29364A
-    }
-
-    var collarColor: NSColor {
-        NSColor(srgbRed: 0.89, green: 0.34, blue: 0.35, alpha: 1.0) // #E35759
-    }
-}
+// MARK: - User Settings (Pure 3D Marvel Rivals Jeff)
 
 enum JeffSizePreset: String, CaseIterable, Codable {
     case small = "small"
@@ -71,9 +18,9 @@ enum JeffSizePreset: String, CaseIterable, Codable {
 
     var scale: CGFloat {
         switch self {
-        case .small: return 0.75
+        case .small: return 0.78
         case .medium: return 1.0
-        case .large: return 1.3
+        case .large: return 1.28
         }
     }
 }
@@ -93,25 +40,25 @@ enum JeffFollowMode: String, CaseIterable, Codable {
 
     var restDistance: CGFloat {
         switch self {
-        case .snug: return 34
-        case .playful: return 56
-        case .chill: return 82
+        case .snug: return 38
+        case .playful: return 62
+        case .chill: return 88
         }
     }
 
     var stiffness: CGFloat {
         switch self {
-        case .snug: return 15.0
-        case .playful: return 9.5
-        case .chill: return 6.0
+        case .snug: return 14.5
+        case .playful: return 9.2
+        case .chill: return 5.8
         }
     }
 
     var maxSpeed: CGFloat {
         switch self {
-        case .snug: return 1600
-        case .playful: return 1200
-        case .chill: return 850
+        case .snug: return 1650
+        case .playful: return 1220
+        case .chill: return 860
         }
     }
 }
@@ -123,15 +70,6 @@ final class JeffSettings {
     var isVisible: Bool {
         get { defaults.object(forKey: "jeff.visible") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "jeff.visible") }
-    }
-
-    var outfit: JeffOutfit {
-        get {
-            guard let raw = defaults.string(forKey: "jeff.outfit"),
-                  let val = JeffOutfit(rawValue: raw) else { return .classic }
-            return val
-        }
-        set { defaults.set(newValue.rawValue, forKey: "jeff.outfit") }
     }
 
     var sizePreset: JeffSizePreset {
@@ -163,25 +101,25 @@ final class JeffSettings {
     }
 }
 
-// MARK: - Behavior States & Particles
+// MARK: - Marvel Rivals In-Game Behavior States & Particles
 
 enum JeffActionState: Equatable {
-    case idle          // Standing / panting goofily looking at pointer
-    case walking       // Chonky waddle trot with flopping tongue
-    case finDive       // Signature Marvel Rivals Hide-and-Seek dorsal fin water dash
-    case happyBounce   // Left-click big goofy chomp / hop
-    case bubbleSpit    // Right-click healing bubble spit
-    case rolling       // Scroll-wheel chonky somersault roll
-    case dragging      // Mouse button held while moving -> playful tug
-    case dizzy         // Rapid mouse shake -> spiral eyes + orbiting stars
-    case napping       // Idle sleep -> fat belly sploot with Zzz & sleep bubble
-    case startled      // Waking up from nap with tiny hop & "!"
+    case idle           // Lobby idle: happy breathing, blinking, curious puppy head-tilt
+    case walking        // Bounding quadruped gallop with wagging tail & panting tongue
+    case finDive        // Shift skill: Hide & Seek dorsal-fin water dash!
+    case joyfulSplash   // Left-click / hold: Joyful Splash healing water stream!
+    case healingBubble  // Right-click: Puffed cheeks + glowing 3D Healing Bubble!
+    case itsJeffUlt     // Ultimate ("It's Jeff!"): Whirlpool dive -> giant chomp breach -> chubby full-belly wiggle!
+    case dizzy          // Rapid mouse shake: asymmetric o_O brows, sideways tongue, orbiting stars
+    case napping        // Idle sploot: flat belly pancake, closed 3D eyelids, Zzz
+    case startled       // Waking up: wide startled eyes, raised brows, hop + "!"
 }
 
-enum ParticleKind {
+enum ParticleKind: Equatable {
     case heart
-    case bubble
-    case droplet
+    case healingBubble   // Big glowing translucent Marvel Rivals healing bubble orb
+    case waterJet        // Sparkling Joyful Splash stream droplets
+    case droplet         // Splash spray droplets
     case star
     case zzz(Bool)
     case sparkle
@@ -189,11 +127,14 @@ enum ParticleKind {
 }
 
 struct JeffParticle {
+    var id: UInt64
     var kind: ParticleKind
     var x: CGFloat
     var y: CGFloat
+    var z: CGFloat
     var vx: CGFloat
     var vy: CGFloat
+    var vz: CGFloat
     var age: CGFloat
     var lifetime: CGFloat
     var scale: CGFloat
@@ -206,25 +147,23 @@ struct JeffParticle {
 
     var alpha: CGFloat {
         let p = progress
-        if p < 0.15 { return p / 0.15 }
-        return max(0, 1.0 - (p - 0.15) / 0.85)
+        if p < 0.14 { return p / 0.14 }
+        return max(0, 1.0 - (p - 0.14) / 0.86)
     }
 }
 
 struct JeffRenderState {
     var action: JeffActionState = .idle
-    var outfit: JeffOutfit = .classic
     var scale: CGFloat = 1.0
 
     /// +1 facing right, -1 facing left
     var facing: CGFloat = 1.0
-    /// Horizontal flip blend (-1...1)
-    var facingVisual: CGFloat = 1.0
+    /// Smooth 3D yaw angle in radians (0 = facing camera +Z)
+    var yawAngle: CGFloat = 0.52
 
     var time: CGFloat = 0
     var walkPhase: CGFloat = 0
     var actionTime: CGFloat = 0
-    var rollAngle: CGFloat = 0
     var tiltAngle: CGFloat = 0
     var bounceOffset: CGFloat = 0
     var squashX: CGFloat = 1.0
@@ -233,7 +172,10 @@ struct JeffRenderState {
     var lookY: CGFloat = 0
     var blinkAmount: CGFloat = 0
     var speedRatio: CGFloat = 0
-    var tagSwing: CGFloat = 0
     var diveBlend: CGFloat = 0
+    /// Extra scale for water pool during Ultimate whirlpool
+    var whirlpoolScale: CGFloat = 1.0
+    /// Cute curious lobby head-tilt amount (-1...1)
+    var curiousTilt: CGFloat = 0
     var particles: [JeffParticle] = []
 }

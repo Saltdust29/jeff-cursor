@@ -7,7 +7,7 @@ BUILD_DIR="$ROOT_DIR/.build/release"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 
-echo "==> Building $APP_NAME (release)..."
+echo "==> Building $APP_NAME 3D (release)..."
 cd "$ROOT_DIR"
 swift build -c release
 
@@ -18,12 +18,15 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$BUILD_DIR/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-# Generate crisp AppIcon.icns from the compiled binary itself
+# Bundle 3D Jeff SceneKit assets & textures inside .app/Contents/Resources/Jeff3D
+cp -R "$ROOT_DIR/Sources/JeffCursor/Resources/Jeff3D" "$APP_BUNDLE/Contents/Resources/Jeff3D"
+
+# Generate crisp 3D AppIcon.icns directly from the compiled binary
 ICON_PNG="$DIST_DIR/AppIcon-512.png"
 ICONSET="$DIST_DIR/AppIcon.iconset"
 rm -rf "$ICONSET"
 mkdir -p "$ICONSET"
-"$BUILD_DIR/$APP_NAME" --render-icon "$ICON_PNG"
+"$APP_BUNDLE/Contents/MacOS/$APP_NAME" --render-icon "$ICON_PNG"
 
 for sz in 16 32 128 256 512; do
     sips -z $sz $sz "$ICON_PNG" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
@@ -54,13 +57,13 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
     <key>CFBundleName</key>
     <string>JeffCursor</string>
     <key>CFBundleDisplayName</key>
-    <string>JeffCursor 杰夫光标</string>
+    <string>JeffCursor 3D 杰夫光标</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>
@@ -71,7 +74,6 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
 </plist>
 EOF
 
-# Ad-hoc sign so macOS Gatekeeper runs it cleanly locally
 codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 
-echo "==> Done! App bundle ready at: $APP_BUNDLE"
+echo "==> Done! 3D App bundle ready at: $APP_BUNDLE"
