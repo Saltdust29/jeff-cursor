@@ -18,9 +18,6 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$BUILD_DIR/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-# Bundle 3D Jeff SceneKit assets & textures inside .app/Contents/Resources/Jeff3D
-cp -R "$ROOT_DIR/Sources/JeffCursor/Resources/Jeff3D" "$APP_BUNDLE/Contents/Resources/Jeff3D"
-
 # Generate crisp 3D AppIcon.icns directly from the compiled binary
 ICON_PNG="$DIST_DIR/AppIcon-512.png"
 ICONSET="$DIST_DIR/AppIcon.iconset"
@@ -76,4 +73,4 @@ EOF
 
 codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 
-echo "==> Done! 3D App bundle ready at: $APP_BUNDLE"
+echo "==> Done! Self-contained 3D App bundle ready at: $APP_BUNDLE"

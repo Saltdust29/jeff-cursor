@@ -13,9 +13,6 @@ let package = Package(
         .executableTarget(
             name: "JeffCursor",
             path: "Sources/JeffCursor",
-            resources: [
-                .copy("Resources")
-            ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SceneKit"),
