@@ -2,9 +2,7 @@ import AppKit
 import Foundation
 import SceneKit
 
-/// Manages the 100% original, zero-dependency, Cat Cursor-style matte vinyl-toy 3D Jeff scene:
-/// tactile clay PBR lighting, Metal water-submersion shader, expressive 3D facial animation,
-/// all Marvel Rivals skills + desktop interactions, and 3D particles.
+/// Manages our 100% original, ultra-clean minimalist 3D matte-clay Jeff with crisp line-art facial expressions.
 final class Jeff3DSceneController {
     let scene: SCNScene
     let cameraNode: SCNNode
@@ -14,19 +12,11 @@ final class Jeff3DSceneController {
     private let jeffTiltNode = SCNNode()
 
     private let rig: VinylJeffRig
+    private var currentMood: JeffFaceMood = .idle
+
     private let shadowNode = SCNNode()
     private let waterPoolNode = SCNNode()
     private let particleRoot = SCNNode()
-
-    // Smoothed expression weights for velvety transitions
-    private var smoothJawOpen: CGFloat = 0.08
-    private var smoothTongueOut: CGFloat = 0.0
-    private var smoothCheekPuff: CGFloat = 0.0
-    private var smoothLidClose: CGFloat = 0.0
-    private var smoothHappySquint: CGFloat = 0.0
-    private var smoothBrowL: CGFloat = 0.0
-    private var smoothBrowR: CGFloat = 0.0
-    private var smoothBrowFurrow: CGFloat = 0.0
 
     private var particleNodes: [UInt64: SCNNode] = [:]
     private lazy var glyphTextures: [String: NSImage] = [
@@ -67,13 +57,13 @@ final class Jeff3DSceneController {
         worldRoot.addChildNode(jeffPivot)
         worldRoot.addChildNode(particleRoot)
 
-        jeffTiltNode.position = SCNVector3(0, 8.2, 0)
-        rig.root.position = SCNVector3(0, -8.2, 0)
+        jeffTiltNode.position = SCNVector3(0, 8.0, 0)
+        rig.root.position = SCNVector3(0, -8.0, 0)
         jeffPivot.addChildNode(jeffTiltNode)
         jeffTiltNode.addChildNode(rig.root)
     }
 
-    // MARK: - Studio Matte Clay Lighting & Camera (Cat Cursor Polish)
+    // MARK: - Studio Matte Clay Lighting & Camera
 
     private func setupCamera() {
         let cam = SCNCamera()
@@ -82,44 +72,40 @@ final class Jeff3DSceneController {
         cam.zFar = 300
         cameraNode.camera = cam
         cameraNode.position = SCNVector3(0, 27, 60)
-        cameraNode.look(at: SCNVector3(0, 8.8, 0))
+        cameraNode.look(at: SCNVector3(0, 8.6, 0))
         scene.rootNode.addChildNode(cameraNode)
     }
 
     private func setupStudioClayLights() {
-        // Soft warm studio key light (sculpts tactile matte vinyl-toy shading!)
         let key = SCNNode()
         key.light = SCNLight()
         key.light?.type = .directional
-        key.light?.intensity = 900
+        key.light?.intensity = 880
         key.light?.color = NSColor(srgbRed: 1.0, green: 0.98, blue: 0.95, alpha: 1.0)
         key.eulerAngles = SCNVector3(-0.72, 0.52, 0)
         scene.rootNode.addChildNode(key)
 
-        // Pastel cool sky fill light (gentle shadow contrast, never washed out!)
         let fill = SCNNode()
         fill.light = SCNLight()
         fill.light?.type = .directional
         fill.light?.intensity = 420
-        fill.light?.color = NSColor(srgbRed: 0.84, green: 0.92, blue: 1.0, alpha: 1.0)
+        fill.light?.color = NSColor(srgbRed: 0.85, green: 0.93, blue: 1.0, alpha: 1.0)
         fill.eulerAngles = SCNVector3(-0.22, -1.95, 0)
         scene.rootNode.addChildNode(fill)
 
-        // Subtle rim backlight so silhouette pops crisply on dark & light backgrounds
         let rim = SCNNode()
         rim.light = SCNLight()
         rim.light?.type = .directional
-        rim.light?.intensity = 520
-        rim.light?.color = NSColor(srgbRed: 0.92, green: 0.97, blue: 1.0, alpha: 1.0)
+        rim.light?.intensity = 500
+        rim.light?.color = NSColor(srgbRed: 0.93, green: 0.97, blue: 1.0, alpha: 1.0)
         rim.eulerAngles = SCNVector3(-0.32, .pi, 0)
         scene.rootNode.addChildNode(rim)
 
-        // Balanced matte clay ambient
         let ambient = SCNNode()
         ambient.light = SCNLight()
         ambient.light?.type = .ambient
-        ambient.light?.intensity = 440
-        ambient.light?.color = NSColor(srgbRed: 0.94, green: 0.97, blue: 1.0, alpha: 1.0)
+        ambient.light?.intensity = 460
+        ambient.light?.color = NSColor(srgbRed: 0.95, green: 0.97, blue: 1.0, alpha: 1.0)
         scene.rootNode.addChildNode(ambient)
     }
 
@@ -171,7 +157,6 @@ final class Jeff3DSceneController {
         let walkBob = isWalking ? abs(sin(state.walkPhase)) * 1.9 : 0
         let napDrop: CGFloat = isNapping ? -2.2 : 0
 
-        // Ultimate ("It's Jeff!") 3-stage vertical choreography
         var ultSinkY: CGFloat = 0
         var ultPitch: CGFloat = 0
         var ultBellyInflation: CGFloat = 1.0
@@ -181,26 +166,25 @@ final class Jeff3DSceneController {
             let ut = state.actionTime
             if ut < 0.72 {
                 let p = min(1.0, ut / 0.35)
-                ultSinkY = -12.6 * p
+                ultSinkY = -12.4 * p
                 ultPitch = 0.24 * p
                 ultWaterVisible = 1.0
             } else if ut < 1.48 {
                 let p = (ut - 0.72) / 0.76
                 let arc = sin(p * .pi)
-                ultSinkY = -9.6 * (1.0 - arc) + arc * 5.6
-                ultPitch = -0.48 * arc
+                ultSinkY = -9.4 * (1.0 - arc) + arc * 5.6
+                ultPitch = -0.46 * arc
                 ultWaterVisible = max(0.25, 1.0 - arc * 0.65)
             } else {
                 let p = min(1.0, (ut - 1.48) / 0.92)
                 ultSinkY = 0
                 ultPitch = 0
-                ultBellyInflation = 1.0 + 0.18 * sin((1.0 - p * 0.4) * .pi * 0.5)
+                ultBellyInflation = 1.0 + 0.16 * sin((1.0 - p * 0.4) * .pi * 0.5)
                 ultWaterVisible = max(0, 1.0 - p * 2.5)
             }
         }
 
-        // During Hide & Seek fin-dive, sink Jeff so ONLY his rounded dorsal fin + peeking top ridge slice through water!
-        let diveSink = isUlt ? ultSinkY : (-10.6 * state.diveBlend)
+        let diveSink = isUlt ? ultSinkY : (-10.4 * state.diveBlend)
         jeffPivot.position = SCNVector3(
             0,
             state.bounceOffset * 0.44 + walkBob + napDrop + diveSink,
@@ -208,14 +192,15 @@ final class Jeff3DSceneController {
         )
         jeffPivot.eulerAngles = SCNVector3(0, state.yawAngle, 0)
 
-        let trashBelly: CGFloat = (isTrashChomp && state.actionTime >= 0.45) ? 1.15 : 1.0
-        let bellyInflate = ultBellyInflation * trashBelly
+        let trashBelly: CGFloat = (isTrashChomp && state.actionTime >= 0.45) ? 1.14 : 1.0
+        let clipBelly: CGFloat = (state.action == .clipboardGulp && state.actionTime >= 0.28) ? 1.10 : 1.0
+        let bellyInflate = ultBellyInflation * trashBelly * clipBelly
         let sx = state.squashX * bellyInflate * (1.0 + breath * (isNapping ? 0.036 : 0.016))
         let sy = state.squashY * (1.0 - breath * (isNapping ? 0.032 : 0.013))
-        let sz = state.squashX * (1.0 + (bellyInflate - 1.0) * 0.6)
+        let sz = state.squashX * (1.0 + (bellyInflate - 1.0) * 0.55)
         jeffPivot.scale = SCNVector3(sx, sy, sz)
 
-        // Body roll & pitch
+        // Playful body roll, cute curious tilt & pitch
         let waddleRoll: CGFloat
         if isWalking {
             waddleRoll = sin(state.walkPhase) * 0.09
@@ -228,20 +213,25 @@ final class Jeff3DSceneController {
         } else if state.action == .clipboardGulp && state.actionTime >= 0.28 {
             waddleRoll = sin(state.time * 10.0) * 0.10
         } else if state.action == .dizzy {
-            waddleRoll = sin(state.time * 13.0) * 0.22
+            waddleRoll = sin(state.time * 13.0) * 0.24
+        } else if state.action == .volumeSing {
+            waddleRoll = sin(state.time * 10.0) * 0.14
+        } else if state.action == .volumeMuted {
+            waddleRoll = -0.14
         } else {
-            waddleRoll = 0
+            waddleRoll = state.curiousTilt * 0.22
         }
 
-        let splashRecoilPitch: CGFloat = isSplash ? (-0.16 + sin(state.time * 24.0) * 0.035) : 0
-        let doubleTapPitch: CGFloat = isDoubleTap ? (sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.22) : 0
+        let splashRecoilPitch: CGFloat = isSplash ? (-0.18 + sin(state.time * 24.0) * 0.035) : 0
+        let doubleTapPitch: CGFloat = isDoubleTap ? (sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.24) : 0
         let dragTugPitch: CGFloat = isDraggingFile ? (-0.22 + sin(state.time * 15.0) * 0.04) : 0
-        let gallopPitch: CGFloat = isWalking ? cos(state.walkPhase) * 0.08 : 0
-        let linkLeanPitch: CGFloat = (state.action == .idle && state.cursorHint == .pointingLink) ? 0.11 : 0
-        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + doubleTapPitch + dragTugPitch + gallopPitch + linkLeanPitch)
+        let singPitch: CGFloat = (state.action == .volumeSing) ? -0.24 : ((state.action == .volumeMuted) ? 0.18 : 0)
+        let gallopPitch: CGFloat = isWalking ? cos(state.walkPhase) * 0.09 : 0
+        let linkLeanPitch: CGFloat = (state.action == .idle && state.cursorHint == .pointingLink) ? 0.12 : 0
+        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.60 + splashRecoilPitch + doubleTapPitch + dragTugPitch + singPitch + gallopPitch + linkLeanPitch)
         jeffTiltNode.eulerAngles = SCNVector3(pitch, 0, waddleRoll)
 
-        // Metal Hide & Seek / Ultimate water clipping
+        // Water clip shader
         let waterBlend = max(state.diveBlend, ultWaterVisible)
         let clipEnabled: Float = (state.diveBlend > 0.15 || (isUlt && state.actionTime < 1.38)) ? 1.0 : 0.0
         let waterWorldY = Float(2.15 * s)
@@ -250,7 +240,7 @@ final class Jeff3DSceneController {
             mat.setValue(NSNumber(value: waterWorldY), forKey: "uWaterClipY")
         }
 
-        // Ground shadow vs Water ripple pool
+        // Shadow & Water Ripple Pool
         let jumpShrink = max(0.52, 1.0 - state.bounceOffset / 45.0)
         shadowNode.opacity = max(0, (1.0 - waterBlend * 1.4)) * 0.85 * jumpShrink
         let shScale = jumpShrink * (isNapping ? 1.18 : 1.0) * bellyInflate
@@ -262,16 +252,16 @@ final class Jeff3DSceneController {
         waterPoolNode.scale = SCNVector3(wPulse, wPulse, 1.0)
         waterPoolNode.eulerAngles = SCNVector3(-CGFloat.pi / 2, state.time * (isUlt ? 4.8 : 1.5), 0)
 
-        applyVinylLimbAndTailPose(state: state)
-        applyVinylFacialExpressions(state: state, immediate: immediateExpressions)
+        applyLimbAndTailPose(state: state)
+        applyMinimalistFaceMood(state: state)
         syncParticles(state.particles)
 
         SCNTransaction.commit()
     }
 
-    // MARK: - Articulated Limbs, Tail, Head & Swinging Gold Tag
+    // MARK: - Limbs, Tail, Fin & Gold Tag
 
-    private func applyVinylLimbAndTailPose(state: JeffRenderState) {
+    private func applyLimbAndTailPose(state: JeffRenderState) {
         let t = state.time
         let isWalking = (state.action == .walking)
         let isDraggingFile = (state.action == .fileDragTug)
@@ -279,14 +269,10 @@ final class Jeff3DSceneController {
         let isSplash = (state.action == .joyfulSplash)
         let isDoubleTap = (state.action == .doubleTapPounce)
         let isBubble = (state.action == .healingBubble)
-        let isSing = (state.action == .volumeSing)
-        let isMuted = (state.action == .volumeMuted)
         let isUlt = (state.action == .itsJeffUlt)
-        let isDizzy = (state.action == .dizzy)
         let isStartled = (state.action == .startled)
         let phase = state.walkPhase
 
-        // 1. Four Stubby Articulated Paws (+X rotates leg forward/backward cleanly!)
         let flX: CGFloat
         let frX: CGFloat
         let hlX: CGFloat
@@ -294,56 +280,33 @@ final class Jeff3DSceneController {
         let splayZ: CGFloat = isNapping ? 0.42 : 0.0
 
         if isNapping {
-            // Cozy fat belly pancake sploot!
-            flX = -0.82
-            frX = -0.82
-            hlX = 0.88
-            hrX = 0.88
+            flX = -0.82; frX = -0.82; hlX = 0.88; hrX = 0.88
         } else if isDraggingFile {
             let s = sin(phase) * 0.45
-            flX = -0.45 + s * 0.45
-            frX = -0.45 - s * 0.45
-            hlX = 0.35 - s * 0.55
-            hrX = 0.35 + s * 0.55
+            flX = -0.45 + s * 0.45; frX = -0.45 - s * 0.45
+            hlX = 0.35 - s * 0.55; hrX = 0.35 + s * 0.55
         } else if isSplash {
             let rec = sin(t * 24.0) * 0.06
-            flX = -0.38 + rec
-            frX = -0.38 - rec
-            hlX = 0.26
-            hrX = 0.26
+            flX = -0.38 + rec; frX = -0.38 - rec
+            hlX = 0.26; hrX = 0.26
         } else if isDoubleTap {
             let slap = sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0)
-            flX = -0.35 - slap * 0.62
-            frX = -0.35 - slap * 0.62
-            hlX = 0.22
-            hrX = 0.22
+            flX = -0.35 - slap * 0.62; frX = -0.35 - slap * 0.62
+            hlX = 0.22; hrX = 0.22
         } else if isBubble {
-            flX = -0.52
-            frX = -0.52
-            hlX = 0.20
-            hrX = 0.20
+            flX = -0.52; frX = -0.52; hlX = 0.20; hrX = 0.20
         } else if isUlt {
             if state.actionTime >= 0.72 && state.actionTime < 1.48 {
-                flX = -0.68
-                frX = -0.68
-                hlX = 0.52
-                hrX = 0.52
+                flX = -0.68; frX = -0.68; hlX = 0.52; hrX = 0.52
             } else if state.actionTime >= 1.48 {
                 let w = sin(t * 18.0) * 0.34
-                flX = w
-                frX = -w
-                hlX = -w * 0.6
-                hrX = w * 0.6
+                flX = w; frX = -w; hlX = -w * 0.6; hrX = w * 0.6
             } else {
                 flX = 0; frX = 0; hlX = 0; hrX = 0
             }
         } else if isStartled {
-            flX = -0.65
-            frX = -0.65
-            hlX = 0.38
-            hrX = 0.38
+            flX = -0.65; frX = -0.65; hlX = 0.38; hrX = 0.38
         } else if isWalking {
-            // Bouncy bounding dog-shark gallop!
             flX = sin(phase) * 0.62
             frX = sin(phase + 0.6) * 0.62
             hlX = sin(phase + .pi) * 0.58
@@ -357,7 +320,7 @@ final class Jeff3DSceneController {
         rig.hindLeftLeg.eulerAngles = SCNVector3(hlX, 0, splayZ)
         rig.hindRightLeg.eulerAngles = SCNVector3(hrX, 0, -splayZ)
 
-        // 2. Multi-Segment Liquid Shark Tail Wag (around Y axis!)
+        // Tail wag wave
         let isExcited = isSplash || isBubble || isDoubleTap || isUlt || (state.action == .idle && state.cursorHint == .pointingLink)
         let isCalmTyping = (state.action == .idle && state.cursorHint == .textInput)
         let wagFreq: CGFloat = isNapping ? 1.4 : (isCalmTyping ? 3.2 : (state.diveBlend > 0.5 ? 16.0 : (isExcited ? 14.5 : (6.8 + state.speedRatio * 10.0))))
@@ -367,284 +330,61 @@ final class Jeff3DSceneController {
         rig.tailSeg2.eulerAngles = SCNVector3(0, sin(t * wagFreq - 0.55) * wagAmp * 1.15, 0)
         rig.tailFin.eulerAngles = SCNVector3(0, sin(t * wagFreq - 1.10) * wagAmp * 1.35, 0)
 
-        // 3. Dorsal Fin Subtle Wiggle
         let finWig = sin(t * (state.diveBlend > 0.5 ? 14.0 : 4.5)) * (state.diveBlend > 0.5 ? 0.16 : 0.05)
         rig.dorsalFin.eulerAngles = SCNVector3(0, 0, finWig)
 
-        // 4. Expressive Head Pose (with iconic puppy head-tilt!)
-        let headYaw: CGFloat
-        let headPitch: CGFloat
-        let headRoll: CGFloat
-
-        if isNapping {
-            headYaw = 0.06 * sin(t * 1.2)
-            headPitch = 0.24
-            headRoll = 0.16
-        } else if isDizzy {
-            headYaw = sin(t * 11.0) * 0.28
-            headPitch = cos(t * 11.0) * 0.14
-            headRoll = sin(t * 9.0) * 0.34
-        } else if isDraggingFile {
-            headYaw = sin(t * 14.0) * 0.12
-            headPitch = -0.15
-            headRoll = sin(t * 14.0) * 0.14
-        } else if isSplash {
-            headYaw = sin(t * 14.0) * 0.06
-            headPitch = -0.18
-            headRoll = 0.06 * sin(t * 9.0)
-        } else if isDoubleTap {
-            headYaw = 0
-            headPitch = sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.18
-            headRoll = sin(t * 16.0) * 0.12
-        } else if isSing {
-            headYaw = sin(t * 10.0) * 0.12
-            headPitch = -0.32
-            headRoll = sin(t * 10.0) * 0.18
-        } else if isMuted {
-            headYaw = 0.06 * sin(t * 4.0)
-            headPitch = 0.22
-            headRoll = -0.20
-        } else if isBubble {
-            headYaw = 0
-            headPitch = -0.22
-            headRoll = 0.12
-        } else if isUlt {
-            if state.actionTime >= 0.72 && state.actionTime < 1.48 {
-                headYaw = 0; headPitch = -0.30; headRoll = 0
-            } else {
-                headYaw = sin(t * 12.0) * 0.18
-                headPitch = -0.05
-                headRoll = sin(t * 12.0) * 0.18
-            }
-        } else {
-            headYaw = max(-0.28, min(0.28, state.lookX * 0.22))
-            headPitch = max(-0.20, min(0.20, -state.lookY * 0.20))
-            headRoll = state.curiousTilt * 0.30 + sin(t * 2.2) * 0.04
-        }
-        rig.headPivot.eulerAngles = SCNVector3(headPitch, headYaw, headRoll)
-
-        // 5. Swinging Gold JEFF Tag Pendulum
         let tagSwingX = max(-0.45, min(0.45, -state.speedRatio * 0.38 + sin(t * 7.5) * 0.08))
         let tagSwingZ = sin(t * (isWalking ? 11.0 : 3.2)) * (isWalking ? 0.22 : 0.05)
         rig.tagPivot.eulerAngles = SCNVector3(tagSwingX, 0, tagSwingZ)
     }
 
-    // MARK: - Ultra-Expressive Vinyl-Toy 3D Facial Expressions!
+    // MARK: - Minimalist Line-Art Face Mood Selector
 
-    private func applyVinylFacialExpressions(state: JeffRenderState, immediate: Bool) {
-        let t = state.time
-
-        var targetJaw: CGFloat = 0.05
-        var targetTongue: CGFloat = 0.0
-        var targetPuff: CGFloat = 0.0
-        var targetLidClose: CGFloat = state.blinkAmount
-        var targetHappySquint: CGFloat = 0.0
-        var targetBrowL: CGFloat = 0.0
-        var targetBrowR: CGFloat = 0.0
-        var targetBrowFurrow: CGFloat = 0.0
-
+    private func applyMinimalistFaceMood(state: JeffRenderState) {
+        let mood: JeffFaceMood
         switch state.action {
         case .idle:
-            targetJaw = 0.05 + sin(t * 2.6) * 0.015
-            switch state.cursorHint {
-            case .pointingLink:
-                targetJaw = 0.18
-                targetBrowL = 0.45
-                targetBrowR = 0.45
-            case .textInput:
-                targetJaw = 0.02
-                targetHappySquint = 0.25
-            case .grabbing:
-                targetBrowFurrow = 0.45
-            case .normal:
-                targetBrowL = abs(state.curiousTilt) * 0.40
-                targetBrowR = -abs(state.curiousTilt) * 0.15
+            if state.blinkAmount > 0.55 {
+                mood = .blink
+            } else if state.cursorHint == .pointingLink {
+                mood = .happyRun
+            } else {
+                mood = .idle
             }
-
         case .walking:
-            targetJaw = 0.34 + abs(sin(state.walkPhase)) * 0.08
-            targetTongue = 0.85
-            targetHappySquint = 0.28
-            targetBrowL = 0.25
-            targetBrowR = 0.25
-
+            mood = state.blinkAmount > 0.65 ? .blink : .happyRun
         case .finDive:
-            targetJaw = 0.02
-            targetBrowFurrow = 0.50
-
-        case .fileDragTug:
-            targetJaw = 0.03
-            targetPuff = 0.55
-            targetHappySquint = 0.45
-            targetBrowFurrow = 0.90
-
-        case .joyfulSplash:
-            targetJaw = 0.48 + sin(t * 22.0) * 0.05
-            targetTongue = 0.45
-            targetPuff = 0.55
-            targetHappySquint = 0.85
-            targetBrowL = 0.40
-            targetBrowR = 0.40
-
-        case .trashChomp:
-            let ct = state.actionTime
-            if ct < 0.42 {
-                targetJaw = 0.62
-                targetTongue = 0.45
-                targetBrowFurrow = 0.65
-            } else if ct < 1.05 {
-                targetJaw = 0.06 + abs(sin(t * 14.0)) * 0.14
-                targetPuff = 1.15
-                targetHappySquint = 0.92
-                targetBrowL = 0.30
-                targetBrowR = 0.30
-            } else {
-                targetJaw = 0.30
-                targetPuff = 0.72
-                targetHappySquint = 0.70
-                targetBrowL = 0.42
-                targetBrowR = 0.42
-            }
-
-        case .doubleTapPounce:
-            targetJaw = 0.44
-            targetTongue = 0.45
-            targetHappySquint = 0.92
-            targetBrowL = 0.45
-            targetBrowR = 0.45
-
-        case .clipboardGulp:
-            if state.actionTime < 0.28 {
-                targetJaw = 0.52
-                targetTongue = 0.30
-                targetBrowL = 0.40
-                targetBrowR = 0.40
-            } else {
-                targetJaw = 0.02
-                targetPuff = 1.25
-                targetHappySquint = 0.88
-                targetBrowL = 0.32
-                targetBrowR = 0.32
-            }
-
-        case .volumeSing:
-            targetJaw = 0.42 + sin(t * 16.0) * 0.07
-            targetTongue = 0.28
-            targetHappySquint = 0.85
-            targetBrowL = 0.52
-            targetBrowR = 0.52
-
-        case .volumeMuted:
-            targetJaw = 0.0
-            targetPuff = 0.28
-            targetLidClose = 0.32
-            targetBrowL = -0.52
-            targetBrowR = -0.52
-
+            mood = .idle
+        case .joyfulSplash, .doubleTapPounce, .volumeSing:
+            mood = .joyfulSquint
         case .healingBubble:
-            targetJaw = 0.36
-            targetPuff = 1.05
-            targetHappySquint = 0.58
-            targetBrowL = 0.48
-            targetBrowR = 0.48
-
+            mood = .puffBubble
+        case .fileDragTug:
+            mood = .dragTug
+        case .trashChomp:
+            mood = state.actionTime < 0.45 ? .chompUlt : .proudPuff
+        case .clipboardGulp:
+            mood = state.actionTime < 0.28 ? .chompUlt : .proudPuff
         case .itsJeffUlt:
-            let ut = state.actionTime
-            if ut < 0.72 {
-                targetJaw = 0.08
-                targetBrowFurrow = 0.80
-            } else if ut < 1.28 {
-                targetJaw = 0.68
-                targetTongue = 0.50
-                targetBrowFurrow = 0.92
-            } else if ut < 1.48 {
-                targetJaw = 0.02
-                targetPuff = 1.0
-                targetHappySquint = 0.92
+            if state.actionTime < 1.32 {
+                mood = .chompUlt
             } else {
-                targetJaw = 0.16
-                targetPuff = 1.22
-                targetHappySquint = 0.92
-                targetBrowL = 0.35
-                targetBrowR = 0.35
+                mood = .proudPuff
             }
-
         case .dizzy:
-            targetJaw = 0.45 + sin(t * 10.0) * 0.06
-            targetTongue = 1.0
-            targetBrowL = 0.65
-            targetBrowR = -0.55
-
+            mood = .dizzy
         case .napping:
-            targetJaw = 0.02 + sin(t * 2.1) * 0.02
-            targetLidClose = 1.0
-            targetBrowL = -0.28
-            targetBrowR = -0.28
-
+            mood = .sleep
         case .startled:
-            targetJaw = 0.52
-            targetLidClose = -0.15
-            targetBrowL = 0.75
-            targetBrowR = 0.75
+            mood = .startled
+        case .volumeMuted:
+            mood = .sadMuted
         }
 
-        let blend: CGFloat = immediate ? 1.0 : 0.26
-        smoothJawOpen += (targetJaw - smoothJawOpen) * blend
-        smoothTongueOut += (targetTongue - smoothTongueOut) * blend
-        smoothCheekPuff += (targetPuff - smoothCheekPuff) * blend
-        smoothLidClose += (targetLidClose - smoothLidClose) * (immediate ? 1.0 : 0.38)
-        smoothHappySquint += (targetHappySquint - smoothHappySquint) * blend
-        smoothBrowL += (targetBrowL - smoothBrowL) * blend
-        smoothBrowR += (targetBrowR - smoothBrowR) * blend
-        smoothBrowFurrow += (targetBrowFurrow - smoothBrowFurrow) * blend
-
-        // 1. Hinged Lower Jaw + Bouncy Pink Tongue!
-        rig.jawPivot.eulerAngles = SCNVector3(smoothJawOpen, 0, 0)
-        let tongueBob = sin(t * 14.0) * 0.14 * smoothTongueOut
-        let tongueSide: CGFloat = (state.action == .dizzy) ? 0.38 : (sin(t * 8.0) * 0.10 * smoothTongueOut)
-        rig.tonguePivot.position = SCNVector3(0, -0.35, 1.8 + smoothTongueOut * 2.35)
-        rig.tonguePivot.eulerAngles = SCNVector3(0.28 * smoothTongueOut + tongueBob, tongueSide, 0)
-
-        // 2. Inflatable Chubby Cheeks & Rosy Blush (smooth organic blending!)
-        let cheekScaleX = 0.75 + smoothCheekPuff * 0.24
-        let cheekScaleY = 0.68 + smoothCheekPuff * 0.18
-        rig.leftCheek.scale = SCNVector3(cheekScaleX, cheekScaleY, 1.02 + smoothCheekPuff * 0.10)
-        rig.rightCheek.scale = SCNVector3(cheekScaleX, cheekScaleY, 1.02 + smoothCheekPuff * 0.10)
-        rig.leftCheek.position.x = 3.85 + smoothCheekPuff * 0.55
-        rig.rightCheek.position.x = -3.85 - smoothCheekPuff * 0.55
-
-        let blushBoost = 1.0 + smoothHappySquint * 0.22 + smoothCheekPuff * 0.18
-        rig.leftBlush.scale = SCNVector3(1.15 * blushBoost, 0.65 * blushBoost, 0.32)
-        rig.rightBlush.scale = SCNVector3(1.15 * blushBoost, 0.65 * blushBoost, 0.32)
-
-        // 3. Expressive 3D Eyelids (Natural Blink, Deep Cozy Nap, AND Adorable "^ ^" Happy Smile Eyes!)
-        let isDizzy = (state.action == .dizzy)
-        rig.leftDizzySpiral.isHidden = !isDizzy
-        rig.rightDizzySpiral.isHidden = !isDizzy
-        if isDizzy {
-            rig.leftDizzySpiral.eulerAngles = SCNVector3(0, 0, -t * 9.5)
-            rig.rightDizzySpiral.eulerAngles = SCNVector3(0, 0, t * 9.5)
+        if mood != currentMood {
+            currentMood = mood
+            rig.faceMaterial.diffuse.contents = rig.faceTextures[mood]
         }
-
-        // Upper lid rotates forward from -1.32 (open) toward +0.08 (closed)
-        let upAngle = -1.32 + max(-0.15, smoothLidClose) * 1.42
-        // Lower lid rotates up from +1.38 (open) toward +0.28 (happy squint smile!) or +0.05 (closed)
-        let loAngle = 1.38 - max(smoothHappySquint * 1.08, max(0, smoothLidClose) * 0.65)
-        rig.leftUpperLid.eulerAngles = SCNVector3(upAngle, 0, 0)
-        rig.rightUpperLid.eulerAngles = SCNVector3(upAngle, 0, 0)
-        rig.leftLowerLid.eulerAngles = SCNVector3(loAngle, 0, 0)
-        rig.rightLowerLid.eulerAngles = SCNVector3(loAngle, 0, 0)
-
-        // 4. Sculpted 3D Pill Eyebrows (raised, furrowed, asymmetric o_O, droopy sad!)
-        let lY = 4.35 + smoothBrowL * 1.05 - smoothBrowFurrow * 0.42
-        let rY = 4.35 + smoothBrowR * 1.05 - smoothBrowFurrow * 0.42
-        rig.leftBrow.position.y = lY
-        rig.rightBrow.position.y = rY
-
-        let lTiltZ = CGFloat.pi / 2 - 0.14 + smoothBrowFurrow * 0.44 - smoothBrowL * 0.16
-        let rTiltZ = CGFloat.pi / 2 + 0.14 - smoothBrowFurrow * 0.44 + smoothBrowR * 0.16
-        rig.leftBrow.eulerAngles = SCNVector3(0.08, 0.42, lTiltZ)
-        rig.rightBrow.eulerAngles = SCNVector3(0.08, -0.42, rTiltZ)
     }
 
     // MARK: - 3D Particles
