@@ -388,6 +388,9 @@ final class Jeff3DSceneController {
         } else if isTrashChomp && state.actionTime >= 0.45 {
             // Satisfied chewing wiggle!
             waddleRoll = sin(state.time * 14.0) * 0.11
+        } else if state.action == .clipboardGulp && state.actionTime >= 0.28 {
+            // Proudly swaying with copied item tucked in chubby cheeks!
+            waddleRoll = sin(state.time * 10.0) * 0.10
         } else if state.action == .dizzy {
             waddleRoll = sin(state.time * 13.0) * 0.24
         } else {
@@ -710,6 +713,24 @@ final class Jeff3DSceneController {
             targetHappySquint = 0.88
             targetBrowL = 4.0
             targetBrowR = 4.0
+
+        case .clipboardGulp:
+            if state.actionTime < 0.28 {
+                // Quick "Nom!" gulp
+                targetJaw = 0.42
+                targetTongue = 0.25
+                targetSmile = 0.70
+                targetBrowL = 3.5
+                targetBrowR = 3.5
+            } else {
+                // Proudly holding your copied item in puffed-out chubby cheeks!
+                targetJaw = 0.02
+                targetPuff = 1.25
+                targetSmile = 0.92
+                targetHappySquint = 0.82
+                targetBrowL = 3.0
+                targetBrowR = 3.0
+            }
 
         case .volumeSing:
             // Joyful singing "Mrrr ♪" open mouth + happy squinting eyes + raised brows!

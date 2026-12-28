@@ -44,6 +44,10 @@ final class JeffEngine: NSObject {
     private let volumeMonitor = SystemVolumeMonitor()
     private var volumePollTimer: CGFloat = 0.25
 
+    // Zero-permission clipboard watcher (Cmd+C / screenshots)
+    private var lastGeneralPBChangeCount: Int = NSPasteboard.general.changeCount
+    private var clipboardPollTimer: CGFloat = 0.30
+
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
@@ -152,6 +156,15 @@ final class JeffEngine: NSObject {
     }
 
     // MARK: - Marvel Rivals Skill Triggers
+
+    /// Clipboard updated (Cmd+C / screenshot): Quick gulp -> puffed cheeks proudly holding it!
+    func triggerClipboardGulp() {
+        enterAction(.clipboardGulp, duration: 1.05)
+        renderState.diveBlend = 0
+        renderState.squashX = 0.90
+        renderState.squashY = 1.12
+        spawnBurst(kind: .sparkle, count: 3, spreadX: 11, baseY: 16)
+    }
 
     /// Volume adjusted: Happy Jeff sings "Mrrr ♪" with musical note!
     func triggerVolumeSing() {
@@ -365,6 +378,19 @@ final class JeffEngine: NSObject {
             triggerItsJeffUlt()
         }
 
+        // Poll general pasteboard (Cmd+C / screenshots) every 0.3s
+        clipboardPollTimer -= dt
+        if clipboardPollTimer <= 0 {
+            clipboardPollTimer = 0.30
+            let pbCount = NSPasteboard.general.changeCount
+            if pbCount != lastGeneralPBChangeCount {
+                lastGeneralPBChangeCount = pbCount
+                if renderState.action != .itsJeffUlt && renderState.action != .trashChomp && renderState.action != .fileDragTug {
+                    triggerClipboardGulp()
+                }
+            }
+        }
+
         // Poll CoreAudio default output volume & mute every 0.22s
         volumePollTimer -= dt
         if volumePollTimer <= 0 {
@@ -549,7 +575,7 @@ final class JeffEngine: NSObject {
             }
             return
 
-        case .healingBubble, .doubleTapPounce, .volumeSing, .volumeMuted, .startled:
+        case .healingBubble, .doubleTapPounce, .clipboardGulp, .volumeSing, .volumeMuted, .startled:
             if renderState.actionTime >= actionDuration {
                 renderState.action = (speed > 26) ? .walking : .idle
                 renderState.actionTime = 0
@@ -689,6 +715,13 @@ final class JeffEngine: NSObject {
         case .doubleTapPounce:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = abs(sin(p * .pi * 2.0)) * 12.0
+        case .clipboardGulp:
+            if renderState.actionTime < 0.28 {
+                let p = renderState.actionTime / 0.28
+                renderState.bounceOffset = sin(p * .pi) * 10.0
+            } else {
+                renderState.bounceOffset *= exp(-10.0 * dt)
+            }
         case .volumeSing:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = sin(p * .pi) * 9.0

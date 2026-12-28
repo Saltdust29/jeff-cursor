@@ -111,6 +111,7 @@ enum JeffActionState: Equatable {
     case doubleTapPounce  // Double-click open file/app: excited double paw-slap pounce!
     case fileDragTug      // Dragging a real file/item: clamps jaws, leans back & tugs hard!
     case trashChomp       // File moved to Trash: greedy chomp -> chew -> satisfied bubble burp!
+    case clipboardGulp    // Cmd+C / screenshot copied: quick gulp -> puffed cheeks holding it!
     case volumeSing       // System volume changed: happy singing tilt + music note!
     case volumeMuted      // System muted: sad pouting tightly-shut mouth & droopy brows!
     case healingBubble    // Right-click: Puffed cheeks + glowing 3D Healing Bubble!
