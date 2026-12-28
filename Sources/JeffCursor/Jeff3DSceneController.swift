@@ -401,7 +401,8 @@ final class Jeff3DSceneController {
         let doubleTapPitch: CGFloat = isDoubleTap ? (sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.22) : 0
         let dragTugPitch: CGFloat = isDraggingFile ? (-0.22 + sin(state.time * 15.0) * 0.04) : 0
         let gallopPitch: CGFloat = isWalking ? cos(state.walkPhase) * 0.08 : 0
-        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + doubleTapPitch + dragTugPitch + gallopPitch)
+        let linkLeanPitch: CGFloat = (state.action == .idle && state.cursorHint == .pointingLink) ? 0.11 : 0
+        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + doubleTapPitch + dragTugPitch + gallopPitch + linkLeanPitch)
         jeffTiltNode.eulerAngles = SCNVector3(pitch, 0, waddleRoll)
 
         // Metal Hide & Seek / Ultimate water clipping
@@ -541,10 +542,11 @@ final class Jeff3DSceneController {
         rotateBone("calf_l", axis: SCNVector3(0, 0, 1), angle: -kneeR * 0.8)
         rotateBone("calf_r", axis: SCNVector3(0, 0, 1), angle: kneeL * 0.8)
 
-        // 2. Enthusiastic Multi-Segment Shark Tail Wave (fast swish in Hide & Seek & Splash!)
-        let isExcited = isSplash || isBubble || isUlt
-        let wagFreq: CGFloat = isNapping ? 1.4 : (state.diveBlend > 0.5 ? 16.0 : (isExcited ? 15.0 : (6.5 + state.speedRatio * 10.5)))
-        let wagAmp: CGFloat = isNapping ? 0.04 : (state.diveBlend > 0.5 ? 0.26 : (isExcited ? 0.26 : (0.14 + state.speedRatio * 0.16)))
+        // 2. Enthusiastic Multi-Segment Shark Tail Wave (fast swish in Hide & Seek, Splash, & hovering links!)
+        let isExcited = isSplash || isBubble || isUlt || (state.action == .idle && state.cursorHint == .pointingLink)
+        let isCalmTyping = (state.action == .idle && state.cursorHint == .textInput)
+        let wagFreq: CGFloat = isNapping ? 1.4 : (isCalmTyping ? 3.2 : (state.diveBlend > 0.5 ? 16.0 : (isExcited ? 14.0 : (6.5 + state.speedRatio * 10.5))))
+        let wagAmp: CGFloat = isNapping ? 0.04 : (isCalmTyping ? 0.07 : (state.diveBlend > 0.5 ? 0.26 : (isExcited ? 0.24 : (0.14 + state.speedRatio * 0.16))))
         let tailBones = ["Tail_01", "Tail_02", "Tail_04", "Tail_06", "Tail_09", "Tail_012"]
         for (idx, bName) in tailBones.enumerated() {
             let delay = CGFloat(idx) * 0.46
@@ -643,8 +645,26 @@ final class Jeff3DSceneController {
         case .idle:
             targetJaw = 0.07 + sin(t * 2.6) * 0.02
             targetSmile = 0.42
-            targetBrowL = abs(state.curiousTilt) * 3.5
-            targetBrowR = -abs(state.curiousTilt) * 1.2
+            switch state.cursorHint {
+            case .pointingLink:
+                // Curious pounce-ready raised brows & eager smile!
+                targetJaw = 0.14
+                targetSmile = 0.68
+                targetBrowL = 3.8
+                targetBrowR = 3.8
+            case .textInput:
+                // Calm attentive watching-you-type expression!
+                targetJaw = 0.03
+                targetSmile = 0.35
+                targetHappySquint = 0.22
+                targetBrowL = 0.5
+                targetBrowR = 0.5
+            case .grabbing:
+                targetBrowFurrow = 0.40
+            case .normal:
+                targetBrowL = abs(state.curiousTilt) * 3.5
+                targetBrowR = -abs(state.curiousTilt) * 1.2
+            }
 
         case .walking:
             // Enthusiastic happy shark gallop grin with panting tongue sticking out!

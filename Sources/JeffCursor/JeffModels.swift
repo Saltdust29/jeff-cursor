@@ -103,6 +103,13 @@ final class JeffSettings {
 
 // MARK: - Marvel Rivals In-Game Behavior States & Particles
 
+enum SystemCursorHint: Equatable {
+    case normal
+    case textInput     // I-beam: politely steps back so Jeff never covers text
+    case pointingLink  // Pointing hand: curious forward lean, ready to pounce!
+    case grabbing      // Open/closed hand: braced & ready
+}
+
 enum JeffActionState: Equatable {
     case idle           // Lobby idle: happy breathing, blinking, curious puppy head-tilt
     case walking        // Bounding quadruped gallop with wagging tail & panting tongue
@@ -184,5 +191,7 @@ struct JeffRenderState {
     var whirlpoolScale: CGFloat = 1.0
     /// Cute curious lobby head-tilt amount (-1...1)
     var curiousTilt: CGFloat = 0
+    /// Live system cursor context (I-beam / pointing hand / grabbing)
+    var cursorHint: SystemCursorHint = .normal
     var particles: [JeffParticle] = []
 }

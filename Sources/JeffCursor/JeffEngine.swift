@@ -48,6 +48,13 @@ final class JeffEngine: NSObject {
     private var lastGeneralPBChangeCount: Int = NSPasteboard.general.changeCount
     private var clipboardPollTimer: CGFloat = 0.30
 
+    // Zero-permission system cursor shape detector (I-beam / pointing hand / grab)
+    private var cursorPollTimer: CGFloat = 0.16
+    private lazy var iBeamData: Data? = NSCursor.iBeam.image.tiffRepresentation
+    private lazy var pointingHandData: Data? = NSCursor.pointingHand.image.tiffRepresentation
+    private lazy var openHandData: Data? = NSCursor.openHand.image.tiffRepresentation
+    private lazy var closedHandData: Data? = NSCursor.closedHand.image.tiffRepresentation
+
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
@@ -290,6 +297,21 @@ final class JeffEngine: NSObject {
         }
     }
 
+    private func detectSystemCursorHint() -> SystemCursorHint {
+        guard let cur = NSCursor.currentSystem else { return .normal }
+        if let data = cur.image.tiffRepresentation {
+            if data == iBeamData { return .textInput }
+            if data == pointingHandData { return .pointingLink }
+            if data == openHandData || data == closedHandData { return .grabbing }
+        }
+        // Heuristic fallback by hotSpot/aspect ratio for custom app I-beams (e.g. Electron/Chrome)
+        let sz = cur.image.size
+        if sz.height > 14 && sz.width > 0 && (sz.height / sz.width) > 1.75 && abs(cur.hotSpot.x - sz.width / 2) < 3 {
+            return .textInput
+        }
+        return .normal
+    }
+
     private func enterAction(_ action: JeffActionState, duration: CGFloat) {
         renderState.action = action
         renderState.actionTime = 0
@@ -378,6 +400,13 @@ final class JeffEngine: NSObject {
             triggerItsJeffUlt()
         }
 
+        // Poll system cursor shape every 0.16s (I-beam -> polite retreat, pointing hand -> curious lean!)
+        cursorPollTimer -= dt
+        if cursorPollTimer <= 0 {
+            cursorPollTimer = 0.16
+            renderState.cursorHint = detectSystemCursorHint()
+        }
+
         // Poll general pasteboard (Cmd+C / screenshots) every 0.3s
         clipboardPollTimer -= dt
         if clipboardPollTimer <= 0 {
@@ -441,20 +470,22 @@ final class JeffEngine: NSObject {
             lastMoveDirX = dirX
         }
 
-        // Jitter-free radial resting ring below pointer
+        // Jitter-free radial resting ring below pointer (steps back politely when typing I-beam!)
         let mode = JeffSettings.shared.followMode
+        let politeExtra: CGFloat = (renderState.cursorHint == .textInput) ? 46.0 : 0.0
+        let effectiveRestDist = mode.restDistance + politeExtra
         let anchor = CGPoint(x: mouse.x, y: mouse.y - 18.0)
         let vecX = position.x - anchor.x
         let vecY = position.y - anchor.y
         let distFromAnchor = hypot(vecX, vecY)
 
-        let chaseDist = max(0, distFromAnchor - mode.restDistance)
+        let chaseDist = max(0, distFromAnchor - effectiveRestDist)
         let canMove = renderState.action != .dizzy && renderState.action != .napping && renderState.action != .itsJeffUlt
         if chaseDist > 2.0 && canMove {
             let nx = (distFromAnchor > 0.001) ? (vecX / distFromAnchor) : -1.0
             let ny = (distFromAnchor > 0.001) ? (vecY / distFromAnchor) : 0.0
-            let targetX = anchor.x + nx * mode.restDistance
-            let targetY = anchor.y + ny * mode.restDistance
+            let targetX = anchor.x + nx * effectiveRestDist
+            let targetY = anchor.y + ny * effectiveRestDist
 
             let desiredVx = (targetX - position.x) * mode.stiffness
             let desiredVy = (targetY - position.y) * mode.stiffness
