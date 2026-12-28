@@ -315,6 +315,7 @@ final class Jeff3DSceneController {
         worldRoot.scale = SCNVector3(s, s, s)
 
         let isWalking = (state.action == .walking)
+        let isDraggingFile = (state.action == .fileDragTug)
         let isNapping = (state.action == .napping)
         let isSplash = (state.action == .joyfulSplash)
         let isUlt = (state.action == .itsJeffUlt)
@@ -374,6 +375,9 @@ final class Jeff3DSceneController {
         let waddleRoll: CGFloat
         if isWalking {
             waddleRoll = sin(state.walkPhase) * 0.085
+        } else if isDraggingFile {
+            // Determined straining side-to-side tug wobble!
+            waddleRoll = sin(state.time * 17.0) * 0.13
         } else if isUlt && state.actionTime >= 1.48 {
             // Happy full-belly victory wiggle!
             waddleRoll = sin(state.time * 16.0) * 0.15
@@ -384,8 +388,9 @@ final class Jeff3DSceneController {
         }
 
         let splashRecoilPitch: CGFloat = isSplash ? (-0.16 + sin(state.time * 24.0) * 0.035) : 0
+        let dragTugPitch: CGFloat = isDraggingFile ? (-0.22 + sin(state.time * 15.0) * 0.04) : 0
         let gallopPitch: CGFloat = isWalking ? cos(state.walkPhase) * 0.08 : 0
-        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + gallopPitch)
+        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + dragTugPitch + gallopPitch)
         jeffTiltNode.eulerAngles = SCNVector3(pitch, 0, waddleRoll)
 
         // Metal Hide & Seek / Ultimate water clipping
@@ -422,6 +427,7 @@ final class Jeff3DSceneController {
     private func applySkeletalPose(state: JeffRenderState) {
         let t = state.time
         let isWalking = (state.action == .walking)
+        let isDraggingFile = (state.action == .fileDragTug)
         let isNapping = (state.action == .napping)
         let isSplash = (state.action == .joyfulSplash)
         let isBubble = (state.action == .healingBubble)
@@ -443,6 +449,13 @@ final class Jeff3DSceneController {
             frontRightSwing = 0.70
             hindLeftSwing = -0.80
             hindRightSwing = 0.80
+        } else if isDraggingFile {
+            // Scrambling braced paws digging into the desktop while tugging the file!
+            let s = sin(phase) * 0.48
+            frontLeftSwing = -0.35 + s * 0.5
+            frontRightSwing = 0.35 + s * 0.5
+            hindLeftSwing = 0.32 - s * 0.65
+            hindRightSwing = -0.32 - s * 0.65
         } else if isSplash {
             // Bracing front paws forward firmly against Joyful Splash water jet recoil!
             let rec = sin(t * 24.0) * 0.06
@@ -536,6 +549,10 @@ final class Jeff3DSceneController {
             headYaw = sin(t * 11.0) * 0.36
             headPitch = cos(t * 11.0) * 0.18
             headTilt = sin(t * 9.0) * 0.40
+        } else if isDraggingFile {
+            headYaw = sin(t * 14.0) * 0.14
+            headPitch = -0.18
+            headTilt = sin(t * 14.0) * 0.16
         } else if isSplash {
             headYaw = sin(t * 14.0) * 0.06
             headPitch = -0.20
@@ -608,6 +625,14 @@ final class Jeff3DSceneController {
             targetJaw = 0.05
             targetSmile = 0.30
             targetBrowFurrow = 0.45
+
+        case .fileDragTug:
+            // Clamped jaws biting onto the dragged file + determined furrowed brows + straining puffed cheeks!
+            targetJaw = 0.05
+            targetSmile = -0.05
+            targetPuff = 0.45
+            targetHappySquint = 0.45
+            targetBrowFurrow = 0.85
 
         case .joyfulSplash:
             // Left-click Joyful Splash: wide-open happy spray mouth + puffed cheeks + joyful squinting eyes!

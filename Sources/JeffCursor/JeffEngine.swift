@@ -26,6 +26,11 @@ final class JeffEngine: NSObject {
     private var prevMouseButtons: Int = 0
     private var nextParticleID: UInt64 = 1
 
+    // System file/item drag detection via NSPasteboard(name: .drag) (zero permissions!)
+    private var lastDragPBChangeCount: Int = NSPasteboard(name: .drag).changeCount
+    private var isDraggingFile: Bool = false
+    private var dragSparkleTimer: CGFloat = 0
+
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
@@ -219,12 +224,44 @@ final class JeffEngine: NSObject {
 
         let buttons = NSEvent.pressedMouseButtons
         let leftJustPressed = (buttons & 1) != 0 && (prevMouseButtons & 1) == 0
+        let leftJustReleased = (buttons & 1) == 0 && (prevMouseButtons & 1) != 0
         let rightJustPressed = (buttons & 2) != 0 && (prevMouseButtons & 2) == 0
         let middleJustPressed = (buttons & 4) != 0 && (prevMouseButtons & 4) == 0
         let isLeftHeld = (buttons & 1) != 0
         prevMouseButtons = buttons
 
-        if leftJustPressed && renderState.action != .joyfulSplash && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
+        // Detect real macOS file/item drag via drag pasteboard changeCount (zero permissions!)
+        let dragPB = NSPasteboard(name: .drag)
+        if dragPB.changeCount != lastDragPBChangeCount {
+            lastDragPBChangeCount = dragPB.changeCount
+            if isLeftHeld {
+                isDraggingFile = true
+                if renderState.action != .itsJeffUlt && renderState.action != .dizzy {
+                    enterAction(.fileDragTug, duration: 99)
+                    renderState.diveBlend = 0
+                    renderState.squashX = 0.92
+                    renderState.squashY = 1.08
+                }
+            }
+        }
+        if !isLeftHeld && isDraggingFile {
+            isDraggingFile = false
+            if renderState.action == .fileDragTug {
+                // Joyful toss-release hop when dropping the file!
+                renderState.action = .idle
+                renderState.actionTime = 0
+                renderState.bounceOffset = 15.0
+                renderState.squashX = 0.88
+                renderState.squashY = 1.16
+                spawnBurst(kind: .heart, count: 1, spreadX: 8, baseY: 18)
+                spawnBurst(kind: .sparkle, count: 3, spreadX: 12, baseY: 16)
+            }
+        }
+        if leftJustReleased {
+            isDraggingFile = false
+        }
+
+        if leftJustPressed && !isDraggingFile && renderState.action != .joyfulSplash && renderState.action != .fileDragTug && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
             triggerJoyfulSplash()
         } else if rightJustPressed && renderState.action != .healingBubble && renderState.action != .dizzy && renderState.action != .itsJeffUlt {
             triggerHealingBubble()
@@ -339,7 +376,25 @@ final class JeffEngine: NSObject {
 
     private func updateActionState(dt: CGFloat, speed: CGFloat, chaseDist: CGFloat, isLeftHeld: Bool) {
         switch renderState.action {
+        case .fileDragTug:
+            // Stay clamped & tugging hard until user releases the dragged file!
+            dragSparkleTimer -= dt
+            if dragSparkleTimer <= 0 && speed > 45 {
+                dragSparkleTimer = 0.22
+                spawnBurst(kind: .sparkle, count: 1, spreadX: 9, baseY: 11)
+            }
+            if !isLeftHeld {
+                isDraggingFile = false
+                renderState.action = .idle
+                renderState.actionTime = 0
+            }
+            return
+
         case .joyfulSplash:
+            if isDraggingFile {
+                enterAction(.fileDragTug, duration: 99)
+                return
+            }
             // Keep spraying sparkling Joyful Splash stream while left mouse is held!
             jetSpawnTimer -= dt
             if jetSpawnTimer <= 0 {
@@ -472,8 +527,9 @@ final class JeffEngine: NSObject {
     }
 
     private func updateSecondaryMotion(dt: CGFloat) {
-        if renderState.action == .walking {
-            renderState.walkPhase += dt * (9.5 + renderState.speedRatio * 11.5)
+        if renderState.action == .walking || renderState.action == .fileDragTug {
+            let rate: CGFloat = (renderState.action == .fileDragTug) ? 16.0 : (9.5 + renderState.speedRatio * 11.5)
+            renderState.walkPhase += dt * rate
         } else {
             renderState.walkPhase *= exp(-6.0 * dt)
         }
