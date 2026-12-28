@@ -40,7 +40,7 @@ enum PreviewExporter {
         ctx.setFillColor(NSColor(srgbRed: 0.94, green: 0.96, blue: 0.98, alpha: 1.0).cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        drawLabel("JeffCursor 3D · 《漫威争锋》原版技能与 3D 表情验收", at: CGPoint(x: 40, y: height - 54), size: 22, bold: true)
+        drawLabel("JeffCursor 3D · 《It's Jeff!》绘本线条 3D 动作与表情验收", at: CGPoint(x: 40, y: height - 54), size: 22, bold: true)
 
         let poses: [(String, JeffRenderState)] = [
             ("待机歪头杀", {
@@ -57,18 +57,18 @@ enum PreviewExporter {
                 var s = JeffRenderState()
                 s.action = .joyfulSplash; s.yawAngle = 0.82; s.actionTime = 0.25; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(id: 1, kind: .waterJet, x: 13, y: 11, z: 10, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.05, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(id: 2, kind: .waterJet, x: 17, y: 13, z: 12, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.95, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(id: 3, kind: .waterJet, x: 20, y: 14, z: 14, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0, rotationSpeed: 0)
+                    JeffParticle(id: 1, kind: .waterJet, x: 9, y: 8.5, z: 7, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 2, kind: .waterJet, x: 12, y: 9.8, z: 9, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.78, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 3, kind: .waterJet, x: 14.5, y: 10.6, z: 10, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.68, rotation: 0, rotationSpeed: 0)
                 ]
                 return s
             }()),
-            ("右键 · 治愈泡泡（鼓腮）", {
+            ("右键 · 治愈泡泡", {
                 var s = JeffRenderState()
                 s.action = .healingBubble; s.yawAngle = 0.72; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(id: 4, kind: .healingBubble, x: 14, y: 13, z: 10, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.05, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(id: 5, kind: .waterJet, x: 10, y: 10, z: 12, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.65, rotation: 0, rotationSpeed: 0)
+                    JeffParticle(id: 4, kind: .healingBubble, x: 10, y: 9.5, z: 8, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.90, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 5, kind: .waterJet, x: 7.5, y: 7.5, z: 9, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.55, rotation: 0, rotationSpeed: 0)
                 ]
                 return s
             }()),
@@ -90,12 +90,12 @@ enum PreviewExporter {
                 ]
                 return s
             }()),
-            ("眩晕（高低眉 + 吐舌）", {
+            ("眩晕（蚊香眼 + 吐舌）", {
                 var s = JeffRenderState()
                 s.action = .dizzy; s.yawAngle = 0.40; s.time = 0.7; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(id: 10, kind: .star, x: -9, y: 21, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.05, rotation: 0.2, rotationSpeed: 0),
-                    JeffParticle(id: 11, kind: .star, x: 9, y: 22, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.9, rotation: -0.3, rotationSpeed: 0)
+                    JeffParticle(id: 10, kind: .star, x: -7, y: 14.5, z: 5, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0.2, rotationSpeed: 0),
+                    JeffParticle(id: 11, kind: .star, x: 7, y: 15.2, z: 5, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.75, rotation: -0.3, rotationSpeed: 0)
                 ]
                 return s
             }()),
@@ -103,8 +103,8 @@ enum PreviewExporter {
                 var s = JeffRenderState()
                 s.action = .napping; s.yawAngle = 0.65; s.time = 0.5; s.scale = 1.05
                 s.particles = [
-                    JeffParticle(id: 12, kind: .zzz(false), x: 10, y: 16, z: 8, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0, rotationSpeed: 0),
-                    JeffParticle(id: 13, kind: .zzz(true), x: 15, y: 21, z: 8, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 1.0, rotation: 0.1, rotationSpeed: 0)
+                    JeffParticle(id: 12, kind: .zzz(false), x: 8, y: 11.5, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 13, kind: .zzz(true), x: 11.5, y: 15.0, z: 6, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1, scale: 0.85, rotation: 0.1, rotationSpeed: 0)
                 ]
                 return s
             }())

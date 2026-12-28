@@ -57,22 +57,22 @@ final class Jeff3DSceneController {
         worldRoot.addChildNode(jeffPivot)
         worldRoot.addChildNode(particleRoot)
 
-        jeffTiltNode.position = SCNVector3(0, 8.0, 0)
-        rig.root.position = SCNVector3(0, -8.0, 0)
+        jeffTiltNode.position = SCNVector3(0, 6.2, 0)
+        rig.root.position = SCNVector3(0, -6.2, 0)
         jeffPivot.addChildNode(jeffTiltNode)
         jeffTiltNode.addChildNode(rig.root)
     }
 
-    // MARK: - Studio Matte Clay Lighting & Camera
+    // MARK: - Studio Storybook Camera & Lighting
 
     private func setupCamera() {
         let cam = SCNCamera()
-        cam.fieldOfView = 33
+        cam.fieldOfView = 32
         cam.zNear = 0.5
         cam.zFar = 300
         cameraNode.camera = cam
-        cameraNode.position = SCNVector3(0, 27, 60)
-        cameraNode.look(at: SCNVector3(0, 8.6, 0))
+        cameraNode.position = SCNVector3(0, 22, 54)
+        cameraNode.look(at: SCNVector3(0, 6.6, 0))
         scene.rootNode.addChildNode(cameraNode)
     }
 
@@ -184,10 +184,10 @@ final class Jeff3DSceneController {
             }
         }
 
-        let diveSink = isUlt ? ultSinkY : (-10.4 * state.diveBlend)
+        let diveSink = isUlt ? ultSinkY : (-7.6 * state.diveBlend)
         jeffPivot.position = SCNVector3(
             0,
-            state.bounceOffset * 0.44 + walkBob + napDrop + diveSink,
+            state.bounceOffset * 0.36 + walkBob + napDrop + diveSink,
             0
         )
         jeffPivot.eulerAngles = SCNVector3(0, state.yawAngle, 0)
@@ -332,6 +332,12 @@ final class Jeff3DSceneController {
 
         let finWig = sin(t * (state.diveBlend > 0.5 ? 14.0 : 4.5)) * (state.diveBlend > 0.5 ? 0.16 : 0.05)
         rig.dorsalFin.eulerAngles = SCNVector3(0, 0, finWig)
+
+        // Cute expressive puppy-head tilt & nod on dedicated headPivot!
+        let headNod: CGFloat = isNapping ? 0.18 : (state.action == .volumeSing ? -0.22 : (state.action == .volumeMuted ? 0.18 : max(-0.16, min(0.16, -state.lookY * 0.16))))
+        let headTurn: CGFloat = isNapping ? 0.05 : max(-0.22, min(0.22, state.lookX * 0.18))
+        let headTilt: CGFloat = isNapping ? 0.14 : (state.curiousTilt * 0.24 + (state.action == .dizzy ? sin(t * 10.0) * 0.26 : 0))
+        rig.headPivot.eulerAngles = SCNVector3(headNod, headTurn, headTilt)
 
         let tagSwingX = max(-0.45, min(0.45, -state.speedRatio * 0.38 + sin(t * 7.5) * 0.08))
         let tagSwingZ = sin(t * (isWalking ? 11.0 : 3.2)) * (isWalking ? 0.22 : 0.05)

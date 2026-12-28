@@ -16,7 +16,7 @@ final class TransparentJeffSCNView: SCNView {
 /// Keeps ONE stationary full-screen click-through `NSPanel` (zero full-screen Metal buffer!)
 /// and glides a compact `260×260` transparent Metal `SCNView` inside it via CoreAnimation.
 final class JeffOverlayWindow: NSPanel {
-    private let viewportSize: CGFloat = 260
+    private let viewportSize: CGFloat = 210
     private let containerView: NSView
     private let scnView: TransparentJeffSCNView
     private let sceneController: Jeff3DSceneController
@@ -27,7 +27,7 @@ final class JeffOverlayWindow: NSPanel {
         self.containerView = NSView(frame: NSRect(origin: .zero, size: unionFrame.size))
         self.sceneController = Jeff3DSceneController(transparentBackground: true)
         self.scnView = TransparentJeffSCNView(
-            frame: NSRect(x: 0, y: 0, width: 260, height: 260),
+            frame: NSRect(x: 0, y: 0, width: 210, height: 210),
             options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue]
         )
 

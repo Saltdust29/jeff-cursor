@@ -18,9 +18,9 @@ enum JeffSizePreset: String, CaseIterable, Codable {
 
     var scale: CGFloat {
         switch self {
-        case .small: return 0.78
-        case .medium: return 1.0
-        case .large: return 1.28
+        case .small: return 0.58
+        case .medium: return 0.76
+        case .large: return 1.02
         }
     }
 }

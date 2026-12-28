@@ -221,7 +221,7 @@ final class JeffEngine: NSObject {
         renderState.squashY = 1.12
         jetSpawnTimer = 0
         spawnWaterJetDroplet(count: 3)
-        spawnBurst(kind: .sparkle, count: 1, spreadX: 9, baseY: 16)
+        spawnBurst(kind: .sparkle, count: 1, spreadX: 7, baseY: 12)
     }
 
     /// Right-Click: Healing Bubble (big glowing translucent 3D aqua orb!)
@@ -232,30 +232,29 @@ final class JeffEngine: NSObject {
         if JeffSettings.shared.particlesEnabled {
             let dirX = sin(renderState.yawAngle)
             let dirZ = cos(renderState.yawAngle)
-            // Main glowing Healing Bubble orb
             appendParticle(
                 kind: .healingBubble,
-                x: dirX * 13.5,
-                y: 10.5,
-                z: dirZ * 13.5,
-                vx: dirX * 15.0,
-                vy: 10.0,
-                vz: dirZ * 12.0,
+                x: dirX * 9.5,
+                y: 8.2,
+                z: dirZ * 9.5,
+                vx: dirX * 13.0,
+                vy: 7.5,
+                vz: dirZ * 10.0,
                 lifetime: 1.35,
-                scale: 1.08
+                scale: 0.92
             )
             // Trailing mini bubbles
             for _ in 0..<2 {
                 appendParticle(
                     kind: .waterJet,
-                    x: dirX * 12.0 + CGFloat.random(in: -2...2),
-                    y: 9.5 + CGFloat.random(in: -1.5...2.5),
-                    z: dirZ * 12.0,
-                    vx: dirX * CGFloat.random(in: 18...26),
-                    vy: CGFloat.random(in: 11...18),
-                    vz: dirZ * CGFloat.random(in: 12...20),
+                    x: dirX * 8.5 + CGFloat.random(in: -1.5...1.5),
+                    y: 7.5 + CGFloat.random(in: -1.2...1.8),
+                    z: dirZ * 8.5,
+                    vx: dirX * CGFloat.random(in: 14...22),
+                    vy: CGFloat.random(in: 8...14),
+                    vz: dirZ * CGFloat.random(in: 10...16),
                     lifetime: CGFloat.random(in: 0.65...0.95),
-                    scale: CGFloat.random(in: 0.55...0.85)
+                    scale: CGFloat.random(in: 0.50...0.75)
                 )
             }
         }
@@ -690,7 +689,7 @@ final class JeffEngine: NSObject {
             dizzyStarTimer -= dt
             if dizzyStarTimer <= 0 {
                 dizzyStarTimer = 0.28
-                spawnBurst(kind: .star, count: 1, spreadX: 10, baseY: 20)
+                spawnBurst(kind: .star, count: 1, spreadX: 8, baseY: 14)
             }
             if renderState.actionTime >= actionDuration {
                 renderState.action = .idle
@@ -707,14 +706,14 @@ final class JeffEngine: NSObject {
                     let dirX = sin(renderState.yawAngle)
                     appendParticle(
                         kind: .zzz(isBig),
-                        x: dirX * 10,
-                        y: 15,
-                        z: 8,
-                        vx: dirX * CGFloat.random(in: 2...5),
-                        vy: CGFloat.random(in: 7...11),
+                        x: dirX * 7,
+                        y: 11,
+                        z: 6,
+                        vx: dirX * CGFloat.random(in: 2...4),
+                        vy: CGFloat.random(in: 5...9),
                         vz: 0,
-                        lifetime: 1.8,
-                        scale: 1.0
+                        lifetime: 1.7,
+                        scale: 0.88
                     )
                 }
             }
@@ -879,17 +878,17 @@ final class JeffEngine: NSObject {
         let dirX = sin(renderState.yawAngle)
         let dirZ = cos(renderState.yawAngle)
         for _ in 0..<count {
-            let speed = CGFloat.random(in: 34...52)
+            let speed = CGFloat.random(in: 26...42)
             appendParticle(
                 kind: .waterJet,
-                x: dirX * 13.0 + CGFloat.random(in: -1.4...1.4),
-                y: 9.8 + CGFloat.random(in: -1.2...1.5),
-                z: dirZ * 13.0 + CGFloat.random(in: -1.4...1.4),
-                vx: dirX * speed + CGFloat.random(in: -4...4),
-                vy: CGFloat.random(in: 5...14),
-                vz: dirZ * speed + CGFloat.random(in: -4...4),
-                lifetime: CGFloat.random(in: 0.36...0.56),
-                scale: CGFloat.random(in: 0.65...1.08)
+                x: dirX * 9.0 + CGFloat.random(in: -1.2...1.2),
+                y: 7.4 + CGFloat.random(in: -1.0...1.2),
+                z: dirZ * 9.0 + CGFloat.random(in: -1.2...1.2),
+                vx: dirX * speed + CGFloat.random(in: -3...3),
+                vy: CGFloat.random(in: 4...11),
+                vz: dirZ * speed + CGFloat.random(in: -3...3),
+                lifetime: CGFloat.random(in: 0.34...0.52),
+                scale: CGFloat.random(in: 0.58...0.92)
             )
         }
     }

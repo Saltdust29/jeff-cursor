@@ -3,26 +3,27 @@ import CoreGraphics
 import Foundation
 import SceneKit
 
-/// Minimalist clean line-art facial moods rendered crisply onto the smooth 3D vinyl shark face.
+/// Clean, innocent Gurihiru "It's Jeff!" comic-style minimalist line-art facial moods.
 enum JeffFaceMood: CaseIterable {
-    case idle          // • ◡ •  clean button eyes + gentle smile
-    case blink         // - ◡ -  soft natural blink
-    case happyRun      // • ▽ •  bright happy grin with cute tiny pink tongue
-    case joyfulSquint  // ^ ▽ ^  joyful curved line eyes + happy smile
-    case puffBubble    // ^ 3 ^  cute puckered mouth blowing healing bubble
-    case chompUlt      // > D <  cute cartoon open chomp (soft coral pink + 3 tiny rounded chibi teeth!)
-    case dragTug       // > ︿ < determined clenched line expression
-    case dizzy         // @ ~ @  clean spiral line eyes + wavy mouth
-    case sleep         // u ◡ u  peaceful closed-eye nap lines
-    case startled      // O o O  wide startled circle eyes + tiny o mouth
-    case sadMuted      // • ︿ • sad tilted brows + tiny pout
-    case proudPuff     // ^ ω ^  proud puffed cheeks holding clipboard/trash feast
+    case idle          // Innocent tiny round puppy eyes + simple gentle smile line
+    case blink         // Soft thin curved blink lines
+    case happyRun      // Bright puppy eyes + simple happy open grin (soft pastel pink, 2 tiny cute teeth)
+    case joyfulSquint  // Clean thin ^ ^ happy smile eyes + joyful open grin
+    case puffBubble    // Happy ^ ^ eyes + tiny cute "o" blowing bubble mouth
+    case chompUlt      // Playful > < eyes + cute cartoon wide smile (soft pastel, never scary!)
+    case dragTug       // Determined > < eyes + cute clenched "ω" / "︿" mouth
+    case dizzy         // Simple thin @ @ spiral eyes + wavy "~" mouth
+    case sleep         // Peaceful thin u u closed eyes + tiny serene smile
+    case startled      // Cute round O O wide eyes + tiny "o" mouth
+    case sadMuted      // Innocent puppy eyes + tiny sad slanted brows + tiny pout
+    case proudPuff     // Happy ^ ^ eyes + adorable ":3" proud smile
 }
 
-/// Articulated 3D handles for our minimalist matte-clay vinyl-toy Jeff.
+/// Articulated 3D handles for our compact, Gurihiru "It's Jeff!" cel-shaded clean-line 3D Jeff.
 struct VinylJeffRig {
     let root: SCNNode
     let bodyPivot: SCNNode
+    let headPivot: SCNNode
     let faceMaterial: SCNMaterial
     let faceTextures: [JeffFaceMood: NSImage]
 
@@ -40,183 +41,220 @@ struct VinylJeffRig {
     let allClipMaterials: [SCNMaterial]
 }
 
-/// Builds a 100% original, ultra-clean minimalist Cat Cursor / Nintendo-style matte-clay 3D Jeff.
-/// Single seamless plump body + crisp minimalist line-art face expressions (zero scary 3D teeth/cavities!).
+/// Builds a compact, puppy-proportioned, cel-shaded 3D Jeff inspired by Gurihiru's "It's Jeff!" comic:
+/// - Distinct big soft round shark-puppy head + short chubby corgi-like body (NO spindle/torpedo!)
+/// - Clean flat pastel storybook cel-shading + crisp thin warm-navy comic ink outlines!
+/// - Tiny innocent dot eyes & simple thin line-art expressions!
+/// Local orientation: +Z front, -Z tail, +Y up, paws resting at y = 0.
 enum Jeff3DModelBuilder {
 
-    static func build(waterClipShader: String) -> VinylJeffRig {
+    /// Clean 2-tone Gurihiru storybook cel-shading + Hide & Seek water-clip Metal fragment shader!
+    private static let celFragmentShader = """
+    uniform float uClipEnabled;
+    uniform float uWaterClipY;
+    #pragma body
+    if (uClipEnabled > 0.5) {
+        float4 worldPos = scn_frame.inverseViewTransform * float4(_surface.position, 1.0);
+        if (worldPos.y < uWaterClipY) {
+            discard_fragment();
+        }
+    }
+    // Soft Gurihiru 2-tone storybook cel lighting (clean pastel colors, zero muddy dark shadows!)
+    float3 lightDir = normalize(float3(0.35, 0.78, 0.52));
+    float ndl = dot(normalize(_surface.normal), lightDir);
+    float shade = smoothstep(-0.18, 0.22, ndl);
+    float3 litTint = mix(float3(0.84, 0.89, 0.95), float3(1.03, 1.03, 1.02), shade);
+    _output.color.rgb = _surface.diffuse.rgb * litTint;
+    _output.color.a = _surface.diffuse.a;
+    """
+
+    /// Crisp thin comic-book ink outline shader (inverted hull inflated gently along normals)!
+    private static let outlineGeometryShader = """
+    #pragma body
+    _geometry.position.xyz += normalize(_geometry.normal) * 0.24;
+    """
+
+    private static let outlineFragmentShader = """
+    uniform float uClipEnabled;
+    uniform float uWaterClipY;
+    #pragma body
+    if (uClipEnabled > 0.5) {
+        float4 worldPos = scn_frame.inverseViewTransform * float4(_surface.position, 1.0);
+        if (worldPos.y < uWaterClipY) {
+            discard_fragment();
+        }
+    }
+    """
+
+    static func build(waterClipShader _: String) -> VinylJeffRig {
         let root = SCNNode()
         var clipMats: [SCNMaterial] = []
 
-        func registerMat(_ mat: SCNMaterial) -> SCNMaterial {
-            mat.shaderModifiers = [.fragment: waterClipShader]
-            mat.setValue(NSNumber(value: Float(0.0)), forKey: "uClipEnabled")
-            mat.setValue(NSNumber(value: Float(-100.0)), forKey: "uWaterClipY")
-            clipMats.append(mat)
-            return mat
+        func makeCelMat(contents: Any) -> SCNMaterial {
+            let m = SCNMaterial()
+            m.lightingModel = .constant
+            m.diffuse.contents = contents
+            m.shaderModifiers = [.fragment: celFragmentShader]
+            m.setValue(NSNumber(value: Float(0.0)), forKey: "uClipEnabled")
+            m.setValue(NSNumber(value: Float(-100.0)), forKey: "uWaterClipY")
+            clipMats.append(m)
+            return m
         }
 
-        // MARK: - Soft Matte Clay / Vinyl-Toy PBR Materials
+        let inkColor = NSColor(srgbRed: 0.19, green: 0.25, blue: 0.34, alpha: 1.0) // Soft warm comic charcoal-navy #304057
+        let outlineMat = SCNMaterial()
+        outlineMat.lightingModel = .constant
+        outlineMat.diffuse.contents = inkColor
+        outlineMat.cullMode = .front
+        outlineMat.shaderModifiers = [
+            .geometry: outlineGeometryShader,
+            .fragment: outlineFragmentShader
+        ]
+        outlineMat.setValue(NSNumber(value: Float(0.0)), forKey: "uClipEnabled")
+        outlineMat.setValue(NSNumber(value: Float(-100.0)), forKey: "uWaterClipY")
+        clipMats.append(outlineMat)
 
-        let sharkSkinTex = makeTwoToneSharkSkinTexture()
-        let sharkBodyMat = registerMat(makeClayMaterial(contents: sharkSkinTex, roughness: 0.74))
-        let sharkBlueMat = registerMat(makeClayMaterial(
-            contents: NSColor(srgbRed: 0.45, green: 0.63, blue: 0.79, alpha: 1.0), // Soft pastel shark blue
-            roughness: 0.74
-        ))
-        let pawPadMat = registerMat(makeClayMaterial(
-            contents: NSColor(srgbRed: 0.98, green: 0.66, blue: 0.72, alpha: 1.0),
-            roughness: 0.72
-        ))
-        let collarMat = registerMat(makeClayMaterial(
-            contents: NSColor(srgbRed: 0.91, green: 0.34, blue: 0.39, alpha: 1.0), // Warm coral-red collar
-            roughness: 0.46
-        ))
-        let goldMat = registerMat(makeMetalMaterial(
-            contents: NSColor(srgbRed: 0.98, green: 0.80, blue: 0.30, alpha: 1.0),
-            roughness: 0.25, metalness: 0.70
-        ))
-        let goldTagFaceMat = registerMat(makeMetalMaterial(
-            contents: makeJeffTagTexture(),
-            roughness: 0.28, metalness: 0.55
-        ))
+        func addOutlined(_ geo: SCNGeometry, material: SCNMaterial, to parent: SCNNode, pos: SCNVector3 = SCNVector3Zero, euler: SCNVector3 = SCNVector3Zero, scale: SCNVector3 = SCNVector3(1, 1, 1)) -> SCNNode {
+            let mainGeo = geo.copy() as! SCNGeometry
+            mainGeo.materials = [material]
+            let node = SCNNode(geometry: mainGeo)
+            node.position = pos
+            node.eulerAngles = euler
+            node.scale = scale
 
-        // Generate all minimalist line-art facial expression textures once (super crisp 512×512!)
+            // Crisp thin comic ink outline shell
+            let outGeo = geo.copy() as! SCNGeometry
+            outGeo.materials = [outlineMat]
+            let outNode = SCNNode(geometry: outGeo)
+            node.addChildNode(outNode)
+
+            parent.addChildNode(node)
+            return node
+        }
+
+        // MARK: - Gurihiru "It's Jeff!" Storybook Pastel Palette
+
+        let headSkinMat = makeCelMat(contents: makeTwoToneSkinTexture(bellyLine: 0.44))
+        let bodySkinMat = makeCelMat(contents: makeTwoToneSkinTexture(bellyLine: 0.40))
+        let sharkBlueMat = makeCelMat(contents: NSColor(srgbRed: 0.51, green: 0.67, blue: 0.81, alpha: 1.0)) // Soft Gurihiru sky-blue #82ABCF
+        let pawPadMat = makeCelMat(contents: NSColor(srgbRed: 0.98, green: 0.72, blue: 0.77, alpha: 1.0))
+        let collarMat = makeCelMat(contents: NSColor(srgbRed: 0.93, green: 0.41, blue: 0.45, alpha: 1.0))     // Soft coral red
+        let goldMat = makeCelMat(contents: NSColor(srgbRed: 0.99, green: 0.84, blue: 0.38, alpha: 1.0))
+
         var faceTextures: [JeffFaceMood: NSImage] = [:]
         for mood in JeffFaceMood.allCases {
-            faceTextures[mood] = makeMinimalistFaceTexture(mood: mood)
+            faceTextures[mood] = makeGurihiruFaceTexture(mood: mood)
         }
-
-        let faceMat = registerMat(SCNMaterial())
+        let faceMat = SCNMaterial()
         faceMat.lightingModel = .constant
         faceMat.diffuse.contents = faceTextures[.idle]
         faceMat.writesToDepthBuffer = false
-        faceMat.isDoubleSided = false
+        faceMat.shaderModifiers = [.fragment: outlineFragmentShader]
+        faceMat.setValue(NSNumber(value: Float(0.0)), forKey: "uClipEnabled")
+        faceMat.setValue(NSNumber(value: Float(-100.0)), forKey: "uWaterClipY")
+        clipMats.append(faceMat)
 
-        // MARK: - 1. Single Seamless Ultra-Smooth Plump Shark Body (Head + Torso Unified!)
+        // MARK: - 1. Compact Chubby Corgi-Puppy Body (Short & Round — NOT a Spindle!)
 
         let bodyPivot = SCNNode()
-        bodyPivot.position = SCNVector3(0, 8.0, 0)
+        bodyPivot.position = SCNVector3(0, 6.2, -0.5)
         root.addChildNode(bodyPivot)
 
-        let (bodyGeo, facePatchGeo) = makeUnifiedSharkBodyAndFacePatch()
-        bodyGeo.materials = [sharkBodyMat]
-        let bodyNode = SCNNode(geometry: bodyGeo)
-        bodyPivot.addChildNode(bodyNode)
+        // Short, plump rounded oval puppy body!
+        let torsoSphere = SCNSphere(radius: 4.9)
+        torsoSphere.segmentCount = 36
+        _ = addOutlined(
+            torsoSphere,
+            material: bodySkinMat,
+            to: bodyPivot,
+            pos: SCNVector3(0, 0.0, -0.8),
+            scale: SCNVector3(1.06, 0.92, 1.24)
+        )
 
-        // Flush curved face patch floating 0.08 units off the smooth front snout (zero UV stretching!)
+        // MARK: - 2. Big Adorable Round "It's Jeff!" Puppy-Shark Head!
+
+        let headPivot = SCNNode()
+        headPivot.position = SCNVector3(0, 1.35, 3.35)
+        bodyPivot.addChildNode(headPivot)
+
+        // Big, wide, squishy, soft-rounded shark-puppy head (wider & cuter than torso!)
+        let (headGeo, facePatchGeo) = makePuppySharkHeadAndFacePatch()
+        _ = addOutlined(headGeo, material: headSkinMat, to: headPivot)
+
         facePatchGeo.materials = [faceMat]
         let faceNode = SCNNode(geometry: facePatchGeo)
-        faceNode.renderingOrder = 1
-        bodyPivot.addChildNode(faceNode)
+        faceNode.renderingOrder = 2
+        headPivot.addChildNode(faceNode)
 
-        // MARK: - 2. Smooth Sweeping Rounded Dorsal Fin
+        // MARK: - 3. Small Cute Curved Dorsal Fin (Sweeping Back)
 
         let dorsalFin = SCNNode()
-        dorsalFin.position = SCNVector3(0, 5.4, -1.6)
-        let finShape = makeSculptedDorsalFinShape()
-        finShape.materials = [sharkBlueMat]
-        let finMeshNode = SCNNode(geometry: finShape)
-        finMeshNode.eulerAngles = SCNVector3(0, CGFloat.pi / 2, 0)
-        dorsalFin.addChildNode(finMeshNode)
+        dorsalFin.position = SCNVector3(0, 4.1, -1.6)
+        let finShape = makeCuteDorsalFinShape()
+        _ = addOutlined(finShape, material: sharkBlueMat, to: dorsalFin, euler: SCNVector3(0, CGFloat.pi / 2, 0))
         bodyPivot.addChildNode(dorsalFin)
 
-        // MARK: - 3. Four Super-Clean Stubby Chubby Paws (Smooth Rounded + Soft Pink Pad)
+        // MARK: - 4. Four Short Stubby Puppy Legs (Planted Neatly Under Chubby Body!)
 
-        let frontLeftLeg = makeSmoothStubbyPaw(isFront: true, side: 1, skinMat: sharkBlueMat, padMat: pawPadMat)
-        let frontRightLeg = makeSmoothStubbyPaw(isFront: true, side: -1, skinMat: sharkBlueMat, padMat: pawPadMat)
-        let hindLeftLeg = makeSmoothStubbyPaw(isFront: false, side: 1, skinMat: sharkBlueMat, padMat: pawPadMat)
-        let hindRightLeg = makeSmoothStubbyPaw(isFront: false, side: -1, skinMat: sharkBlueMat, padMat: pawPadMat)
+        let frontLeftLeg = makePuppyPaw(isFront: true, side: 1, skinMat: sharkBlueMat, padMat: pawPadMat, outlineMat: outlineMat)
+        let frontRightLeg = makePuppyPaw(isFront: true, side: -1, skinMat: sharkBlueMat, padMat: pawPadMat, outlineMat: outlineMat)
+        let hindLeftLeg = makePuppyPaw(isFront: false, side: 1, skinMat: sharkBlueMat, padMat: pawPadMat, outlineMat: outlineMat)
+        let hindRightLeg = makePuppyPaw(isFront: false, side: -1, skinMat: sharkBlueMat, padMat: pawPadMat, outlineMat: outlineMat)
         bodyPivot.addChildNode(frontLeftLeg)
         bodyPivot.addChildNode(frontRightLeg)
         bodyPivot.addChildNode(hindLeftLeg)
         bodyPivot.addChildNode(hindRightLeg)
 
-        // MARK: - 4. Smooth 3-Segment Wagging Shark Tail + Rounded Forked Caudal Fin
+        // MARK: - 5. Short Cute Wagging Shark Tail + Soft Rounded Forked Fin
 
         let tailSeg1 = SCNNode()
-        tailSeg1.position = SCNVector3(0, 0.2, -8.4)
+        tailSeg1.position = SCNVector3(0, -0.1, -5.8)
         bodyPivot.addChildNode(tailSeg1)
 
-        let t1Geo = SCNCone(topRadius: 2.2, bottomRadius: 3.9, height: 5.0)
-        t1Geo.radialSegmentCount = 28
-        t1Geo.materials = [sharkBlueMat]
-        let t1Mesh = SCNNode(geometry: t1Geo)
-        t1Mesh.eulerAngles = SCNVector3(-CGFloat.pi / 2, 0, 0)
-        t1Mesh.position = SCNVector3(0, 0, -1.8)
-        tailSeg1.addChildNode(t1Mesh)
+        let t1Geo = SCNCone(topRadius: 1.55, bottomRadius: 2.85, height: 3.6)
+        t1Geo.radialSegmentCount = 24
+        _ = addOutlined(t1Geo, material: sharkBlueMat, to: tailSeg1, pos: SCNVector3(0, 0, -1.3), euler: SCNVector3(-CGFloat.pi / 2, 0, 0))
 
         let tailSeg2 = SCNNode()
-        tailSeg2.position = SCNVector3(0, 0.15, -3.9)
+        tailSeg2.position = SCNVector3(0, 0.1, -2.7)
         tailSeg1.addChildNode(tailSeg2)
 
-        let t2Geo = SCNCone(topRadius: 1.0, bottomRadius: 2.3, height: 4.4)
-        t2Geo.radialSegmentCount = 24
-        t2Geo.materials = [sharkBlueMat]
-        let t2Mesh = SCNNode(geometry: t2Geo)
-        t2Mesh.eulerAngles = SCNVector3(-CGFloat.pi / 2, 0, 0)
-        t2Mesh.position = SCNVector3(0, 0, -1.8)
-        tailSeg2.addChildNode(t2Mesh)
+        let t2Geo = SCNCone(topRadius: 0.78, bottomRadius: 1.65, height: 3.1)
+        t2Geo.radialSegmentCount = 20
+        _ = addOutlined(t2Geo, material: sharkBlueMat, to: tailSeg2, pos: SCNVector3(0, 0, -1.2), euler: SCNVector3(-CGFloat.pi / 2, 0, 0))
 
         let tailFin = SCNNode()
-        tailFin.position = SCNVector3(0, 0.15, -3.7)
-        let caudalShape = makeSculptedTailFinShape()
-        caudalShape.materials = [sharkBlueMat]
-        let caudalMeshNode = SCNNode(geometry: caudalShape)
-        caudalMeshNode.eulerAngles = SCNVector3(0, CGFloat.pi / 2, 0)
-        tailFin.addChildNode(caudalMeshNode)
+        tailFin.position = SCNVector3(0, 0.1, -2.5)
+        let caudalShape = makeCuteTailFinShape()
+        _ = addOutlined(caudalShape, material: sharkBlueMat, to: tailFin, euler: SCNVector3(0, CGFloat.pi / 2, 0))
         tailSeg2.addChildNode(tailFin)
 
-        // MARK: - 5. Clean Coral-Red Collar & Swinging Brushed-Gold JEFF Medallion
+        // MARK: - 6. Slim Delicate Coral Collar & Tiny Cute Gold Charm
 
-        let collarTorus = SCNTorus(ringRadius: 7.05, pipeRadius: 0.72)
-        collarTorus.ringSegmentCount = 56
-        collarTorus.pipeSegmentCount = 20
-        collarTorus.materials = [collarMat]
-        let collarNode = SCNNode(geometry: collarTorus)
-        collarNode.position = SCNVector3(0, 0.25, 3.25)
-        collarNode.eulerAngles = SCNVector3(CGFloat.pi / 2 + 0.30, 0, 0)
-        collarNode.scale = SCNVector3(1.03, 1.0, 0.96)
-        bodyPivot.addChildNode(collarNode)
+        let collarTorus = SCNTorus(ringRadius: 4.55, pipeRadius: 0.42)
+        collarTorus.ringSegmentCount = 44
+        collarTorus.pipeSegmentCount = 16
+        _ = addOutlined(
+            collarTorus,
+            material: collarMat,
+            to: bodyPivot,
+            pos: SCNVector3(0, 0.55, 2.25),
+            euler: SCNVector3(CGFloat.pi / 2 + 0.34, 0, 0),
+            scale: SCNVector3(1.06, 1.0, 0.96)
+        )
 
-        // Tiny brushed-gold buckle clasp on top
-        let buckle = SCNBox(width: 1.55, height: 0.65, length: 1.25, chamferRadius: 0.25)
-        buckle.materials = [goldMat]
-        let buckleNode = SCNNode(geometry: buckle)
-        buckleNode.position = SCNVector3(0, 6.75, 1.25)
-        buckleNode.eulerAngles = SCNVector3(0.30, 0, 0)
-        bodyPivot.addChildNode(buckleNode)
-
-        // Swinging gold JEFF tag hanging cleanly under chin!
         let tagPivot = SCNNode()
-        tagPivot.position = SCNVector3(0, -5.05, 6.15)
+        tagPivot.position = SCNVector3(0, -3.1, 4.35)
         bodyPivot.addChildNode(tagPivot)
 
-        let ring = SCNTorus(ringRadius: 0.44, pipeRadius: 0.13)
-        ring.materials = [goldMat]
-        let ringNode = SCNNode(geometry: ring)
-        ringNode.position = SCNVector3(0, -0.32, 0)
-        ringNode.eulerAngles = SCNVector3(0, CGFloat.pi / 2, 0)
-        tagPivot.addChildNode(ringNode)
-
-        let coin = SCNCylinder(radius: 1.48, height: 0.34)
-        coin.radialSegmentCount = 32
-        coin.materials = [goldMat, goldMat, goldMat]
-        let coinNode = SCNNode(geometry: coin)
-        coinNode.position = SCNVector3(0, -1.72, 0.14)
-        coinNode.eulerAngles = SCNVector3(CGFloat.pi / 2, 0, 0)
-        tagPivot.addChildNode(coinNode)
-
-        let badgePlane = SCNPlane(width: 2.60, height: 2.60)
-        badgePlane.cornerRadius = 1.30
-        badgePlane.materials = [goldTagFaceMat]
-        let badgeNode = SCNNode(geometry: badgePlane)
-        badgeNode.position = SCNVector3(0, -1.72, 0.33)
-        tagPivot.addChildNode(badgeNode)
+        let charm = SCNSphere(radius: 0.88)
+        charm.segmentCount = 20
+        _ = addOutlined(charm, material: goldMat, to: tagPivot, pos: SCNVector3(0, -0.85, 0.1), scale: SCNVector3(1.0, 1.0, 0.45))
 
         return VinylJeffRig(
             root: root,
             bodyPivot: bodyPivot,
+            headPivot: headPivot,
             faceMaterial: faceMat,
             faceTextures: faceTextures,
             frontLeftLeg: frontLeftLeg,
@@ -232,41 +270,37 @@ enum Jeff3DModelBuilder {
         )
     }
 
-    // MARK: - Smooth Unified Plump Shark Mesh + Flush Curved Minimalist Face Patch
+    // MARK: - Soft Round "It's Jeff!" Puppy-Shark Head + Flush Front Face Patch
 
-    private static func evalBodyPoint(v: CGFloat, phi: CGFloat) -> (pos: SCNVector3, normal: SCNVector3) {
-        // v: 0 = rear tail root (-Z), 1 = rounded snout tip (+Z)
+    private static func evalHeadPoint(v: CGFloat, phi: CGFloat) -> (pos: SCNVector3, normal: SCNVector3) {
+        // v: 0 = back of head, 1 = broad soft puppy-shark snout front
         let theta = v * .pi
         let sinT = max(0.0008, sin(theta))
-        let z = 0.8 - cos(theta) * 10.6 // -9.8 ... +11.4 (plump bean/seal-shark length!)
 
-        // Chubby, huggable Sanrio/Kirby-like fat shark silhouette:
-        // slightly fuller in front-mid cheeks & belly, smoothly rounded at nose tip!
-        let bellyFullness = 0.90 + 0.22 * sin(v * .pi * 0.95)
-        let rx = 7.15 * sinT * bellyFullness
-        let ryTop = 6.55 * sinT * (0.94 + 0.14 * sin(v * .pi))
-        let ryBot = 5.95 * sinT * (0.96 + 0.18 * sin(v * .pi))
+        // Rounded, slightly wide chubby puppy-shark head (NEVER pointy!)
+        let z = 0.6 - cos(theta) * 5.65 // -5.05 ... +6.25
+        let broadSnout = 0.96 + 0.10 * sin(v * .pi)
+        let rx = 5.65 * sinT * broadSnout
+        let ryTop = 4.95 * sinT
+        let ryBot = 4.25 * sinT // slightly softer flat-bottomed cute jaw!
 
         let cx = sin(phi)
         let cy = cos(phi)
         let ry = cy >= 0 ? ryTop : ryBot
 
         let x = rx * cx
-        // Gentle happy upward snout curve at very front
-        let snoutLift = 0.55 * pow(max(0, v - 0.55) / 0.45, 2.0)
-        let y = ry * cy + 0.25 * sin(v * .pi) + snoutLift
+        let y = ry * cy
 
         let nx = cx / max(0.2, rx)
         let ny = cy / max(0.2, ry)
-        let nz = -cos(theta) / 10.6
+        let nz = -cos(theta) / 5.65
         let nLen = max(0.0001, sqrt(nx * nx + ny * ny + nz * nz))
         return (SCNVector3(x, y, z), SCNVector3(nx / nLen, ny / nLen, nz / nLen))
     }
 
-    /// Generates both the seamless main body AND an exact-matching flush front-snout face decal mesh!
-    private static func makeUnifiedSharkBodyAndFacePatch() -> (SCNGeometry, SCNGeometry) {
-        let rings = 36
-        let segs = 44
+    private static func makePuppySharkHeadAndFacePatch() -> (SCNGeometry, SCNGeometry) {
+        let rings = 28
+        let segs = 38
         var verts: [SCNVector3] = []
         var normals: [SCNVector3] = []
         var uvs: [CGPoint] = []
@@ -277,11 +311,10 @@ enum Jeff3DModelBuilder {
             for s in 0...segs {
                 let u = CGFloat(s) / CGFloat(segs)
                 let phi = u * 2.0 * .pi
-                let (p, n) = evalBodyPoint(v: v, phi: phi)
+                let (p, n) = evalHeadPoint(v: v, phi: phi)
                 verts.append(p)
                 normals.append(n)
-                let cy = cos(phi)
-                let uvY = (1.0 - cy) * 0.5 // 0 = top back (blue), 1 = bottom belly (cream white)
+                let uvY = (1.0 - cos(phi)) * 0.5
                 uvs.append(CGPoint(x: v, y: uvY))
             }
         }
@@ -297,21 +330,20 @@ enum Jeff3DModelBuilder {
             }
         }
 
-        let bodyGeo = SCNGeometry(
+        let headGeo = SCNGeometry(
             sources: [SCNGeometrySource(vertices: verts), SCNGeometrySource(normals: normals), SCNGeometrySource(textureCoordinates: uvs)],
             elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
         )
 
-        // Flush curved face patch covering the front snout dome (v = 0.68...0.995, full circumference front!)
-        // Using clean orthographic front-projection UV (x ∈ [-6.6, +6.6], y ∈ [-4.4, +5.2]) -> ZERO distortion!
-        let fRings = 22
-        let fSegs = 40
+        // Flush curved face patch over front of puppy-shark head
+        let fRings = 20
+        let fSegs = 36
         var fVerts: [SCNVector3] = []
         var fNormals: [SCNVector3] = []
         var fUVs: [CGPoint] = []
         var fIndices: [UInt32] = []
 
-        let vStart: CGFloat = 0.66
+        let vStart: CGFloat = 0.54
         let vEnd: CGFloat = 0.996
         let liftOut: CGFloat = 0.10
 
@@ -321,13 +353,11 @@ enum Jeff3DModelBuilder {
             for s in 0...fSegs {
                 let su = CGFloat(s) / CGFloat(fSegs)
                 let phi = su * 2.0 * .pi
-                let (p, n) = evalBodyPoint(v: v, phi: phi)
+                let (p, n) = evalHeadPoint(v: v, phi: phi)
                 fVerts.append(SCNVector3(p.x + n.x * liftOut, p.y + n.y * liftOut, p.z + n.z * liftOut))
                 fNormals.append(n)
-
-                // Clean front-projected UV coordinates: x: -6.4..+6.4 -> 0..1, y: +5.2..-4.8 -> 0..1
-                let uCoord = (p.x / 6.4) * 0.5 + 0.5
-                let vCoord = (5.2 - p.y) / 10.0
+                let uCoord = (p.x / 5.5) * 0.5 + 0.5
+                let vCoord = (4.4 - p.y) / 8.8
                 fUVs.append(CGPoint(x: uCoord, y: vCoord))
             }
         }
@@ -343,91 +373,90 @@ enum Jeff3DModelBuilder {
             }
         }
 
-        let facePatchGeo = SCNGeometry(
+        let faceGeo = SCNGeometry(
             sources: [SCNGeometrySource(vertices: fVerts), SCNGeometrySource(normals: fNormals), SCNGeometrySource(textureCoordinates: fUVs)],
             elements: [SCNGeometryElement(indices: fIndices, primitiveType: .triangles)]
         )
-
-        return (bodyGeo, facePatchGeo)
+        return (headGeo, faceGeo)
     }
 
-    // MARK: - Smooth Clean Stubby Paws & Rounded Shark Fins
-
-    private static func makeSmoothStubbyPaw(isFront: Bool, side: CGFloat, skinMat: SCNMaterial, padMat: SCNMaterial) -> SCNNode {
+    private static func makePuppyPaw(isFront: Bool, side: CGFloat, skinMat: SCNMaterial, padMat: SCNMaterial, outlineMat: SCNMaterial) -> SCNNode {
         let legPivot = SCNNode()
         legPivot.position = SCNVector3(
-            side * (isFront ? 4.45 : 4.25),
-            -2.9,
-            isFront ? 3.55 : -3.75
+            side * (isFront ? 3.25 : 3.05),
+            -2.1,
+            isFront ? 2.25 : -3.25
         )
 
-        // Single clean smooth rounded vinyl paw pill (no bumpy toe clutter!)
-        let legGeo = SCNCapsule(capRadius: 1.82, height: 5.7)
-        legGeo.radialSegmentCount = 24
+        let legGeo = SCNCapsule(capRadius: 1.38, height: 4.5)
+        legGeo.radialSegmentCount = 22
         legGeo.materials = [skinMat]
         let legMesh = SCNNode(geometry: legGeo)
-        legMesh.position = SCNVector3(0, -2.1, 0.25)
-        legMesh.scale = SCNVector3(0.96, 1.0, 1.12)
+        legMesh.position = SCNVector3(0, -1.75, 0.25)
+        legMesh.scale = SCNVector3(0.98, 1.0, 1.12)
         legPivot.addChildNode(legMesh)
 
-        // Cute soft pink paw bean cushion underneath!
-        let mainPad = SCNSphere(radius: 0.92)
-        mainPad.segmentCount = 16
-        mainPad.materials = [padMat]
-        let padNode = SCNNode(geometry: mainPad)
-        padNode.position = SCNVector3(0, -4.95, 0.35)
-        padNode.scale = SCNVector3(1.05, 0.28, 1.12)
+        let outGeo = legGeo.copy() as! SCNGeometry
+        outGeo.materials = [outlineMat]
+        let outNode = SCNNode(geometry: outGeo)
+        legMesh.addChildNode(outNode)
+
+        let pad = SCNSphere(radius: 0.68)
+        pad.segmentCount = 14
+        pad.materials = [padMat]
+        let padNode = SCNNode(geometry: pad)
+        padNode.position = SCNVector3(0, -4.02, 0.30)
+        padNode.scale = SCNVector3(1.05, 0.25, 1.1)
         legPivot.addChildNode(padNode)
 
         return legPivot
     }
 
-    private static func makeSculptedDorsalFinShape() -> SCNShape {
+    private static func makeCuteDorsalFinShape() -> SCNShape {
         let path = NSBezierPath()
-        path.move(to: NSPoint(x: -3.2, y: -1.0))
-        path.curve(to: NSPoint(x: -3.0, y: 6.4),
-                   controlPoint1: NSPoint(x: -4.2, y: 2.0),
-                   controlPoint2: NSPoint(x: -4.4, y: 5.8))
-        path.curve(to: NSPoint(x: 3.6, y: -0.8),
-                   controlPoint1: NSPoint(x: 0.8, y: 6.9),
-                   controlPoint2: NSPoint(x: 3.2, y: 2.6))
+        path.move(to: NSPoint(x: -2.4, y: -0.8))
+        path.curve(to: NSPoint(x: -2.2, y: 4.5),
+                   controlPoint1: NSPoint(x: -3.2, y: 1.5),
+                   controlPoint2: NSPoint(x: -3.4, y: 4.2))
+        path.curve(to: NSPoint(x: 2.6, y: -0.6),
+                   controlPoint1: NSPoint(x: 0.6, y: 5.0),
+                   controlPoint2: NSPoint(x: 2.4, y: 2.0))
         path.close()
 
-        let shape = SCNShape(path: path, extrusionDepth: 1.65)
-        shape.chamferRadius = 0.76
-        shape.chamferMode = .both
-        return shape
-    }
-
-    private static func makeSculptedTailFinShape() -> SCNShape {
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: 1.4, y: 0.8))
-        path.curve(to: NSPoint(x: -5.0, y: 7.6),
-                   controlPoint1: NSPoint(x: -1.5, y: 3.5),
-                   controlPoint2: NSPoint(x: -2.8, y: 7.0))
-        path.curve(to: NSPoint(x: -2.2, y: 0.2),
-                   controlPoint1: NSPoint(x: -5.6, y: 4.0),
-                   controlPoint2: NSPoint(x: -4.2, y: 1.4))
-        path.curve(to: NSPoint(x: -4.0, y: -4.6),
-                   controlPoint1: NSPoint(x: -3.8, y: -1.8),
-                   controlPoint2: NSPoint(x: -4.6, y: -3.6))
-        path.curve(to: NSPoint(x: 1.4, y: -1.2),
-                   controlPoint1: NSPoint(x: -1.8, y: -4.8),
-                   controlPoint2: NSPoint(x: -0.2, y: -2.6))
-        path.close()
-
-        let shape = SCNShape(path: path, extrusionDepth: 1.2)
+        let shape = SCNShape(path: path, extrusionDepth: 1.15)
         shape.chamferRadius = 0.54
         shape.chamferMode = .both
         return shape
     }
 
-    // MARK: - Crisp Minimalist Line-Art Face Renderer (Sanrio / Kirby / Cat Cursor Style!)
+    private static func makeCuteTailFinShape() -> SCNShape {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: 1.0, y: 0.6))
+        path.curve(to: NSPoint(x: -3.8, y: 5.8),
+                   controlPoint1: NSPoint(x: -1.1, y: 2.6),
+                   controlPoint2: NSPoint(x: -2.2, y: 5.4))
+        path.curve(to: NSPoint(x: -1.7, y: 0.2),
+                   controlPoint1: NSPoint(x: -4.2, y: 3.1),
+                   controlPoint2: NSPoint(x: -3.2, y: 1.1))
+        path.curve(to: NSPoint(x: -3.0, y: -3.4),
+                   controlPoint1: NSPoint(x: -2.9, y: -1.4),
+                   controlPoint2: NSPoint(x: -3.5, y: -2.7))
+        path.curve(to: NSPoint(x: 1.0, y: -0.9),
+                   controlPoint1: NSPoint(x: -1.4, y: -3.6),
+                   controlPoint2: NSPoint(x: -0.1, y: -2.0))
+        path.close()
 
-    private static func makeMinimalistFaceTexture(mood: JeffFaceMood) -> NSImage {
+        let shape = SCNShape(path: path, extrusionDepth: 0.85)
+        shape.chamferRadius = 0.40
+        shape.chamferMode = .both
+        return shape
+    }
+
+    // MARK: - Gurihiru "It's Jeff!" Ultra-Simple Clean-Line Face Art
+
+    private static func makeGurihiruFaceTexture(mood: JeffFaceMood) -> NSImage {
         let w: CGFloat = 512
         let h: CGFloat = 512
-        // Note: flipped: true so y=0 is TOP of face (+5.2 in 3D) and y=512 is BOTTOM (-4.8 in 3D), matching our UV!
         return NSImage(size: NSSize(width: w, height: h), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setShouldAntialias(true)
@@ -435,82 +464,76 @@ enum Jeff3DModelBuilder {
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
 
-            let ink = NSColor(srgbRed: 0.13, green: 0.18, blue: 0.27, alpha: 1.0).cgColor
-            let blush = NSColor(srgbRed: 1.0, green: 0.58, blue: 0.65, alpha: 0.62).cgColor
-            let pinkMouth = NSColor(srgbRed: 0.96, green: 0.48, blue: 0.57, alpha: 1.0).cgColor
-            let softCoralInside = NSColor(srgbRed: 0.88, green: 0.36, blue: 0.45, alpha: 1.0).cgColor
+            let ink = NSColor(srgbRed: 0.16, green: 0.22, blue: 0.31, alpha: 1.0).cgColor
+            let blush = NSColor(srgbRed: 1.0, green: 0.62, blue: 0.68, alpha: 0.52).cgColor
+            let pinkTongue = NSColor(srgbRed: 0.98, green: 0.56, blue: 0.64, alpha: 1.0).cgColor
+            let pastelMouth = NSColor(srgbRed: 0.91, green: 0.45, blue: 0.53, alpha: 1.0).cgColor
 
-            // Face anchor coordinates in 512×512 front projection:
-            // Center X = 256. Wide-set adorable chibi shark eyes at x = 148 & 364, y = 178!
-            let lx: CGFloat = 146
-            let rx: CGFloat = 366
-            let ey: CGFloat = 176
-            let my: CGFloat = 292
+            // Gurihiru proportions: innocent small round puppy-dot eyes + clean simple smile!
+            let lx: CGFloat = 158
+            let rx: CGFloat = 354
+            let ey: CGFloat = 202
+            let my: CGFloat = 294
 
-            // 1. Soft rosy oval blushes (extra warm when happy/puffing!)
-            let blushScale: CGFloat = (mood == .puffBubble || mood == .proudPuff || mood == .joyfulSquint) ? 1.22 : 1.0
+            // 1. Soft pastel cheek blush
+            let bs: CGFloat = (mood == .puffBubble || mood == .proudPuff || mood == .joyfulSquint) ? 1.18 : 1.0
             ctx.setFillColor(blush)
-            ctx.fillEllipse(in: CGRect(x: lx - 36 * blushScale, y: ey + 34, width: 64 * blushScale, height: 32 * blushScale))
-            ctx.fillEllipse(in: CGRect(x: rx - 28 * blushScale, y: ey + 34, width: 64 * blushScale, height: 32 * blushScale))
+            ctx.fillEllipse(in: CGRect(x: lx - 34 * bs, y: ey + 24, width: 56 * bs, height: 26 * bs))
+            ctx.fillEllipse(in: CGRect(x: rx - 22 * bs, y: ey + 24, width: 56 * bs, height: 26 * bs))
 
-            // 2. Two tiny minimalist nostril dots on snout center
+            // 2. Tiny subtle Gurihiru nostril commas
             ctx.setFillColor(ink)
-            ctx.fillEllipse(in: CGRect(x: 232, y: 234, width: 10, height: 7))
-            ctx.fillEllipse(in: CGRect(x: 270, y: 234, width: 10, height: 7))
+            ctx.fillEllipse(in: CGRect(x: 237, y: 244, width: 8, height: 6))
+            ctx.fillEllipse(in: CGRect(x: 267, y: 244, width: 8, height: 6))
 
-            // Helper: Glossy simple button eye with crisp single highlight dot
-            func drawButtonEye(cx: CGFloat, cy: CGFloat, rX: CGFloat = 25, rY: CGFloat = 29) {
+            // Helper: Innocent small Gurihiru round black dot eye with single tiny sparkle!
+            func drawDotEye(cx: CGFloat, cy: CGFloat, r: CGFloat = 18.5) {
                 ctx.setFillColor(ink)
-                ctx.fillEllipse(in: CGRect(x: cx - rX, y: cy - rY, width: rX * 2, height: rY * 2))
+                ctx.fillEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
                 ctx.setFillColor(NSColor.white.cgColor)
-                ctx.fillEllipse(in: CGRect(x: cx - rX * 0.48, y: cy - rY * 0.56, width: rX * 0.68, height: rX * 0.68))
-                ctx.fillEllipse(in: CGRect(x: cx + rX * 0.18, y: cy + rY * 0.22, width: rX * 0.30, height: rX * 0.30))
+                ctx.fillEllipse(in: CGRect(x: cx - r * 0.44, y: cy - r * 0.52, width: r * 0.56, height: r * 0.56))
             }
 
-            // Helper: Clean curved happy ^ ^ arc eye
             func drawHappyArcEye(cx: CGFloat, cy: CGFloat) {
-                ctx.setStrokeColor(ink)
-                ctx.setLineWidth(12.5)
-                let p = CGMutablePath()
-                p.move(to: CGPoint(x: cx - 28, y: cy + 10))
-                p.addQuadCurve(to: CGPoint(x: cx + 28, y: cy + 10), control: CGPoint(x: cx, y: cy - 30))
-                ctx.addPath(p)
-                ctx.strokePath()
-            }
-
-            // Helper: Peaceful downward-curved u u sleeping / blink eye
-            func drawSleepArcEye(cx: CGFloat, cy: CGFloat) {
-                ctx.setStrokeColor(ink)
-                ctx.setLineWidth(11.5)
-                let p = CGMutablePath()
-                p.move(to: CGPoint(x: cx - 26, y: cy - 4))
-                p.addQuadCurve(to: CGPoint(x: cx + 26, y: cy - 4), control: CGPoint(x: cx, y: cy + 28))
-                ctx.addPath(p)
-                ctx.strokePath()
-            }
-
-            // Helper: Determined > < chevron line eye
-            func drawChevronEye(cx: CGFloat, cy: CGFloat, pointRight: Bool) {
-                ctx.setStrokeColor(ink)
-                ctx.setLineWidth(12.5)
-                let dir: CGFloat = pointRight ? 1 : -1
-                let p = CGMutablePath()
-                p.move(to: CGPoint(x: cx - dir * 22, y: cy - 22))
-                p.addLine(to: CGPoint(x: cx + dir * 20, y: cy))
-                p.addLine(to: CGPoint(x: cx - dir * 22, y: cy + 22))
-                ctx.addPath(p)
-                ctx.strokePath()
-            }
-
-            // Helper: Clean spiral @ eye
-            func drawSpiralEye(cx: CGFloat, cy: CGFloat, ccw: Bool) {
                 ctx.setStrokeColor(ink)
                 ctx.setLineWidth(9.5)
                 let p = CGMutablePath()
-                for step in 0...38 {
-                    let t = CGFloat(step) / 38.0
-                    let a = t * .pi * 4.4 * (ccw ? -1 : 1)
-                    let r = t * 29.0
+                p.move(to: CGPoint(x: cx - 22, y: cy + 8))
+                p.addQuadCurve(to: CGPoint(x: cx + 22, y: cy + 8), control: CGPoint(x: cx, y: cy - 22))
+                ctx.addPath(p)
+                ctx.strokePath()
+            }
+
+            func drawSleepArcEye(cx: CGFloat, cy: CGFloat) {
+                ctx.setStrokeColor(ink)
+                ctx.setLineWidth(9.0)
+                let p = CGMutablePath()
+                p.move(to: CGPoint(x: cx - 22, y: cy - 2))
+                p.addQuadCurve(to: CGPoint(x: cx + 22, y: cy - 2), control: CGPoint(x: cx, y: cy + 20))
+                ctx.addPath(p)
+                ctx.strokePath()
+            }
+
+            func drawChevronEye(cx: CGFloat, cy: CGFloat, pointRight: Bool) {
+                ctx.setStrokeColor(ink)
+                ctx.setLineWidth(9.5)
+                let dir: CGFloat = pointRight ? 1 : -1
+                let p = CGMutablePath()
+                p.move(to: CGPoint(x: cx - dir * 18, y: cy - 16))
+                p.addLine(to: CGPoint(x: cx + dir * 16, y: cy))
+                p.addLine(to: CGPoint(x: cx - dir * 18, y: cy + 16))
+                ctx.addPath(p)
+                ctx.strokePath()
+            }
+
+            func drawSpiralEye(cx: CGFloat, cy: CGFloat, ccw: Bool) {
+                ctx.setStrokeColor(ink)
+                ctx.setLineWidth(7.5)
+                let p = CGMutablePath()
+                for step in 0...36 {
+                    let t = CGFloat(step) / 36.0
+                    let a = t * .pi * 4.2 * (ccw ? -1 : 1)
+                    let r = t * 22.0
                     let pt = CGPoint(x: cx + cos(a) * r, y: cy + sin(a) * r)
                     if step == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
                 }
@@ -518,47 +541,28 @@ enum Jeff3DModelBuilder {
                 ctx.strokePath()
             }
 
-            // Helper: Clean minimalist cute smile line (optional 2 tiny baby-shark tooth triangles!)
-            func drawMinimalSmile(width: CGFloat = 112, curveDepth: CGFloat = 26, tinyTeeth: Bool = true) {
-                if tinyTeeth {
-                    // Just 2 super cute tiny rounded white chibi shark fangs!
-                    ctx.setFillColor(NSColor.white.cgColor)
-                    for side: CGFloat in [-1, 1] {
-                        let tx = 256 + side * (width * 0.24)
-                        let ty = my + curveDepth * 0.38
-                        let t = CGMutablePath()
-                        t.move(to: CGPoint(x: tx - 11, y: ty - 2))
-                        t.addLine(to: CGPoint(x: tx, y: ty + 18))
-                        t.addLine(to: CGPoint(x: tx + 11, y: ty - 2))
-                        t.closeSubpath()
-                        ctx.addPath(t)
-                        ctx.fillPath()
-                        ctx.setStrokeColor(ink)
-                        ctx.setLineWidth(6.5)
-                        ctx.addPath(t)
-                        ctx.strokePath()
-                    }
-                }
+            // Simple clean thin Gurihiru comic smile line!
+            func drawSimpleSmile(width: CGFloat = 104, depth: CGFloat = 24) {
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(11.5)
+                ctx.setLineWidth(8.5)
                 let sm = CGMutablePath()
                 sm.move(to: CGPoint(x: 256 - width / 2, y: my - 4))
-                sm.addQuadCurve(to: CGPoint(x: 256 + width / 2, y: my - 4), control: CGPoint(x: 256, y: my + curveDepth))
+                sm.addQuadCurve(to: CGPoint(x: 256 + width / 2, y: my - 4), control: CGPoint(x: 256, y: my + depth))
                 ctx.addPath(sm)
                 ctx.strokePath()
             }
 
-            // Helper: Cute soft-pastel cartoon open smile D (ZERO horror!)
-            func drawCuteOpenSmile(wMouth: CGFloat, hMouth: CGFloat, showTongue: Bool, babyTeethCount: Int) {
+            // Sweet storybook pastel open smile (rounded, soft pink, tiny cute teeth — zero scary!)
+            func drawSweetOpenSmile(wM: CGFloat, hM: CGFloat, teeth: Int) {
                 let mouth = CGMutablePath()
-                mouth.move(to: CGPoint(x: 256 - wMouth / 2, y: my - 10))
-                mouth.addQuadCurve(to: CGPoint(x: 256 + wMouth / 2, y: my - 10), control: CGPoint(x: 256, y: my - 2))
-                mouth.addCurve(to: CGPoint(x: 256 - wMouth / 2, y: my - 10),
-                               control1: CGPoint(x: 256 + wMouth * 0.42, y: my + hMouth),
-                               control2: CGPoint(x: 256 - wMouth * 0.42, y: my + hMouth))
+                mouth.move(to: CGPoint(x: 256 - wM / 2, y: my - 8))
+                mouth.addQuadCurve(to: CGPoint(x: 256 + wM / 2, y: my - 8), control: CGPoint(x: 256, y: my))
+                mouth.addCurve(to: CGPoint(x: 256 - wM / 2, y: my - 8),
+                               control1: CGPoint(x: 256 + wM * 0.40, y: my + hM),
+                               control2: CGPoint(x: 256 - wM * 0.40, y: my + hM))
                 mouth.closeSubpath()
 
-                ctx.setFillColor(softCoralInside)
+                ctx.setFillColor(pastelMouth)
                 ctx.addPath(mouth)
                 ctx.fillPath()
 
@@ -566,21 +570,19 @@ enum Jeff3DModelBuilder {
                 ctx.addPath(mouth)
                 ctx.clip()
 
-                if showTongue {
-                    ctx.setFillColor(pinkMouth)
-                    ctx.fillEllipse(in: CGRect(x: 256 - wMouth * 0.30, y: my + hMouth * 0.32, width: wMouth * 0.60, height: hMouth * 0.52))
-                }
+                ctx.setFillColor(pinkTongue)
+                ctx.fillEllipse(in: CGRect(x: 256 - wM * 0.28, y: my + hM * 0.34, width: wM * 0.56, height: hM * 0.48))
 
-                if babyTeethCount > 0 {
+                if teeth > 0 {
                     ctx.setFillColor(NSColor.white.cgColor)
-                    let span = wMouth * 0.66
-                    let step = span / CGFloat(babyTeethCount)
-                    for i in 0..<babyTeethCount {
+                    let span = wM * 0.56
+                    let step = span / CGFloat(teeth)
+                    for i in 0..<teeth {
                         let tx = (256 - span / 2) + (CGFloat(i) + 0.5) * step
                         let t = CGMutablePath()
-                        t.move(to: CGPoint(x: tx - step * 0.34, y: my - 12))
-                        t.addLine(to: CGPoint(x: tx, y: my + 10))
-                        t.addLine(to: CGPoint(x: tx + step * 0.34, y: my - 12))
+                        t.move(to: CGPoint(x: tx - step * 0.28, y: my - 9))
+                        t.addLine(to: CGPoint(x: tx, y: my + 7))
+                        t.addLine(to: CGPoint(x: tx + step * 0.28, y: my - 9))
                         t.closeSubpath()
                         ctx.addPath(t)
                         ctx.fillPath()
@@ -589,140 +591,130 @@ enum Jeff3DModelBuilder {
                 ctx.restoreGState()
 
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(10.5)
+                ctx.setLineWidth(8.0)
                 ctx.addPath(mouth)
                 ctx.strokePath()
             }
 
-            // 3. Render Eyes & Mouth per Minimalist Mood!
             switch mood {
             case .idle:
-                drawButtonEye(cx: lx, cy: ey)
-                drawButtonEye(cx: rx, cy: ey)
-                drawMinimalSmile(width: 118, curveDepth: 28, tinyTeeth: true)
+                drawDotEye(cx: lx, cy: ey)
+                drawDotEye(cx: rx, cy: ey)
+                drawSimpleSmile(width: 108, depth: 24)
 
             case .blink:
                 drawSleepArcEye(cx: lx, cy: ey)
                 drawSleepArcEye(cx: rx, cy: ey)
-                drawMinimalSmile(width: 112, curveDepth: 24, tinyTeeth: false)
+                drawSimpleSmile(width: 102, depth: 20)
 
             case .happyRun:
-                drawButtonEye(cx: lx, cy: ey, rX: 26, rY: 30)
-                drawButtonEye(cx: rx, cy: ey, rX: 26, rY: 30)
-                drawCuteOpenSmile(wMouth: 116, hMouth: 58, showTongue: true, babyTeethCount: 3)
+                drawDotEye(cx: lx, cy: ey, r: 19.5)
+                drawDotEye(cx: rx, cy: ey, r: 19.5)
+                drawSweetOpenSmile(wM: 96, hM: 44, teeth: 2)
 
             case .joyfulSquint:
                 drawHappyArcEye(cx: lx, cy: ey)
                 drawHappyArcEye(cx: rx, cy: ey)
-                drawCuteOpenSmile(wMouth: 122, hMouth: 62, showTongue: true, babyTeethCount: 3)
+                drawSweetOpenSmile(wM: 102, hM: 48, teeth: 2)
 
             case .puffBubble:
                 drawHappyArcEye(cx: lx, cy: ey)
                 drawHappyArcEye(cx: rx, cy: ey)
-                // Adorable tiny round "o" blowing mouth!
-                ctx.setFillColor(pinkMouth)
-                ctx.fillEllipse(in: CGRect(x: 234, y: my - 10, width: 44, height: 42))
+                ctx.setFillColor(pinkTongue)
+                ctx.fillEllipse(in: CGRect(x: 238, y: my - 6, width: 36, height: 34))
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(10.5)
-                ctx.strokeEllipse(in: CGRect(x: 234, y: my - 10, width: 44, height: 42))
+                ctx.setLineWidth(8.0)
+                ctx.strokeEllipse(in: CGRect(x: 238, y: my - 6, width: 36, height: 34))
 
             case .chompUlt:
                 drawChevronEye(cx: lx, cy: ey, pointRight: true)
                 drawChevronEye(cx: rx, cy: ey, pointRight: false)
-                drawCuteOpenSmile(wMouth: 148, hMouth: 84, showTongue: true, babyTeethCount: 4)
+                drawSweetOpenSmile(wM: 124, hM: 66, teeth: 3)
 
             case .dragTug:
                 drawChevronEye(cx: lx, cy: ey, pointRight: true)
                 drawChevronEye(cx: rx, cy: ey, pointRight: false)
-                // Determined cute clenched wavy "︿" line
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(11.5)
+                ctx.setLineWidth(8.5)
                 let p = CGMutablePath()
-                p.move(to: CGPoint(x: 214, y: my + 12))
-                p.addQuadCurve(to: CGPoint(x: 256, y: my - 8), control: CGPoint(x: 234, y: my - 10))
-                p.addQuadCurve(to: CGPoint(x: 298, y: my + 12), control: CGPoint(x: 278, y: my - 10))
+                p.move(to: CGPoint(x: 220, y: my + 8))
+                p.addQuadCurve(to: CGPoint(x: 256, y: my - 6), control: CGPoint(x: 238, y: my - 8))
+                p.addQuadCurve(to: CGPoint(x: 292, y: my + 8), control: CGPoint(x: 274, y: my - 8))
                 ctx.addPath(p)
                 ctx.strokePath()
 
             case .dizzy:
                 drawSpiralEye(cx: lx, cy: ey, ccw: false)
                 drawSpiralEye(cx: rx, cy: ey, ccw: true)
-                // Cute wavy "~" mouth + tiny side blep tongue!
-                ctx.setFillColor(pinkMouth)
-                let blep = CGPath(roundedRect: CGRect(x: 266, y: my + 4, width: 32, height: 36), cornerWidth: 16, cornerHeight: 16, transform: nil)
+                ctx.setFillColor(pinkTongue)
+                let blep = CGPath(roundedRect: CGRect(x: 266, y: my + 2, width: 26, height: 28), cornerWidth: 13, cornerHeight: 13, transform: nil)
                 ctx.addPath(blep)
                 ctx.fillPath()
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(8.5)
+                ctx.setLineWidth(7.0)
                 ctx.addPath(blep)
                 ctx.strokePath()
 
-                ctx.setLineWidth(11.5)
+                ctx.setLineWidth(8.5)
                 let wv = CGMutablePath()
-                wv.move(to: CGPoint(x: 204, y: my + 4))
-                wv.addCurve(to: CGPoint(x: 308, y: my + 4),
-                            control1: CGPoint(x: 234, y: my - 18),
-                            control2: CGPoint(x: 278, y: my + 24))
+                wv.move(to: CGPoint(x: 212, y: my + 2))
+                wv.addCurve(to: CGPoint(x: 300, y: my + 2),
+                            control1: CGPoint(x: 236, y: my - 14),
+                            control2: CGPoint(x: 274, y: my + 18))
                 ctx.addPath(wv)
                 ctx.strokePath()
 
             case .sleep:
-                drawSleepArcEye(cx: lx, cy: ey + 6)
-                drawSleepArcEye(cx: rx, cy: ey + 6)
-                // Tiny peaceful sleeping smile line
+                drawSleepArcEye(cx: lx, cy: ey + 4)
+                drawSleepArcEye(cx: rx, cy: ey + 4)
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(10.5)
+                ctx.setLineWidth(8.0)
                 let s = CGMutablePath()
-                s.move(to: CGPoint(x: 230, y: my))
-                s.addQuadCurve(to: CGPoint(x: 282, y: my), control: CGPoint(x: 256, y: my + 18))
+                s.move(to: CGPoint(x: 234, y: my))
+                s.addQuadCurve(to: CGPoint(x: 278, y: my), control: CGPoint(x: 256, y: my + 14))
                 ctx.addPath(s)
                 ctx.strokePath()
 
             case .startled:
-                // Wide clean startled O O circle eyes
                 for cx in [lx, rx] {
                     ctx.setFillColor(NSColor.white.cgColor)
-                    ctx.fillEllipse(in: CGRect(x: cx - 28, y: ey - 28, width: 56, height: 56))
+                    ctx.fillEllipse(in: CGRect(x: cx - 22, y: ey - 22, width: 44, height: 44))
                     ctx.setStrokeColor(ink)
-                    ctx.setLineWidth(10.5)
-                    ctx.strokeEllipse(in: CGRect(x: cx - 28, y: ey - 28, width: 56, height: 56))
+                    ctx.setLineWidth(8.0)
+                    ctx.strokeEllipse(in: CGRect(x: cx - 22, y: ey - 22, width: 44, height: 44))
                     ctx.setFillColor(ink)
-                    ctx.fillEllipse(in: CGRect(x: cx - 10, y: ey - 10, width: 20, height: 20))
+                    ctx.fillEllipse(in: CGRect(x: cx - 7, y: ey - 7, width: 14, height: 14))
                 }
-                // Tiny surprised "o" mouth
-                ctx.setFillColor(pinkMouth)
-                ctx.fillEllipse(in: CGRect(x: 236, y: my - 10, width: 40, height: 42))
+                ctx.setFillColor(pinkTongue)
+                ctx.fillEllipse(in: CGRect(x: 238, y: my - 6, width: 36, height: 36))
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(10.0)
-                ctx.strokeEllipse(in: CGRect(x: 236, y: my - 10, width: 40, height: 42))
+                ctx.setLineWidth(8.0)
+                ctx.strokeEllipse(in: CGRect(x: 238, y: my - 6, width: 36, height: 36))
 
             case .sadMuted:
-                drawButtonEye(cx: lx, cy: ey + 6, rX: 22, rY: 25)
-                drawButtonEye(cx: rx, cy: ey + 6, rX: 22, rY: 25)
-                // Tiny sad droopy brow lines
+                drawDotEye(cx: lx, cy: ey + 4, r: 17)
+                drawDotEye(cx: rx, cy: ey + 4, r: 17)
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(9.5)
-                ctx.move(to: CGPoint(x: lx - 22, y: ey - 32)); ctx.addLine(to: CGPoint(x: lx + 16, y: ey - 44))
-                ctx.move(to: CGPoint(x: rx + 22, y: ey - 32)); ctx.addLine(to: CGPoint(x: rx - 16, y: ey - 44))
+                ctx.setLineWidth(7.5)
+                ctx.move(to: CGPoint(x: lx - 18, y: ey - 24)); ctx.addLine(to: CGPoint(x: lx + 14, y: ey - 34))
+                ctx.move(to: CGPoint(x: rx + 18, y: ey - 24)); ctx.addLine(to: CGPoint(x: rx - 14, y: ey - 34))
                 ctx.strokePath()
-                // Tiny pouting frown
                 let f = CGMutablePath()
-                f.move(to: CGPoint(x: 224, y: my + 12))
-                f.addQuadCurve(to: CGPoint(x: 288, y: my + 12), control: CGPoint(x: 256, y: my - 12))
-                ctx.setLineWidth(10.5)
+                f.move(to: CGPoint(x: 228, y: my + 10))
+                f.addQuadCurve(to: CGPoint(x: 284, y: my + 10), control: CGPoint(x: 256, y: my - 10))
+                ctx.setLineWidth(8.0)
                 ctx.addPath(f)
                 ctx.strokePath()
 
             case .proudPuff:
                 drawHappyArcEye(cx: lx, cy: ey)
                 drawHappyArcEye(cx: rx, cy: ey)
-                // Adorable cat-shark ":3" / "ω" proud full-cheek smile!
                 ctx.setStrokeColor(ink)
-                ctx.setLineWidth(11.0)
+                ctx.setLineWidth(8.5)
                 let wPath = CGMutablePath()
-                wPath.move(to: CGPoint(x: 210, y: my - 2))
-                wPath.addQuadCurve(to: CGPoint(x: 256, y: my - 2), control: CGPoint(x: 233, y: my + 24))
-                wPath.addQuadCurve(to: CGPoint(x: 302, y: my - 2), control: CGPoint(x: 279, y: my + 24))
+                wPath.move(to: CGPoint(x: 218, y: my - 2))
+                wPath.addQuadCurve(to: CGPoint(x: 256, y: my - 2), control: CGPoint(x: 237, y: my + 18))
+                wPath.addQuadCurve(to: CGPoint(x: 294, y: my - 2), control: CGPoint(x: 275, y: my + 18))
                 ctx.addPath(wPath)
                 ctx.strokePath()
             }
@@ -731,81 +723,30 @@ enum Jeff3DModelBuilder {
         }
     }
 
-    // MARK: - Materials & Skin/Tag Textures
-
-    private static func makeClayMaterial(contents: Any, roughness: CGFloat) -> SCNMaterial {
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = contents
-        m.roughness.contents = roughness
-        m.metalness.contents = 0.0
-        return m
-    }
-
-    private static func makeMetalMaterial(contents: Any, roughness: CGFloat, metalness: CGFloat) -> SCNMaterial {
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = contents
-        m.roughness.contents = roughness
-        m.metalness.contents = metalness
-        return m
-    }
-
-    private static func makeTwoToneSharkSkinTexture() -> NSImage {
-        let w = 512, h = 512
+    private static func makeTwoToneSkinTexture(bellyLine: CGFloat) -> NSImage {
+        let w: CGFloat = 512, h: CGFloat = 512
         return NSImage(size: NSSize(width: w, height: h), flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setShouldAntialias(true)
 
-            // Soft pastel matte shark-blue gradient (top of body = top of CoreGraphics rect!)
-            let topColors = [
-                NSColor(srgbRed: 0.42, green: 0.59, blue: 0.76, alpha: 1.0).cgColor,
-                NSColor(srgbRed: 0.47, green: 0.65, blue: 0.81, alpha: 1.0).cgColor,
-                NSColor(srgbRed: 0.53, green: 0.71, blue: 0.86, alpha: 1.0).cgColor
-            ] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: topColors, locations: [0.0, 0.55, 1.0]) {
-                ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: CGFloat(h)), options: [])
-            }
+            // Clean Gurihiru pastel sky-shark blue upper back
+            ctx.setFillColor(NSColor(srgbRed: 0.51, green: 0.67, blue: 0.81, alpha: 1.0).cgColor)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
 
-            // Crisp clean creamy-white underbelly & lower jaw sweep (lower half of image)
+            // Clean creamy white belly underneath with gentle wave
+            let yBase = h * bellyLine
             let belly = CGMutablePath()
             belly.move(to: CGPoint(x: 0, y: 0))
-            belly.addLine(to: CGPoint(x: 0, y: 185))
-            belly.addCurve(to: CGPoint(x: 260, y: 205),
-                           control1: CGPoint(x: 90, y: 190),
-                           control2: CGPoint(x: 180, y: 210))
-            belly.addCurve(to: CGPoint(x: 512, y: 222),
-                           control1: CGPoint(x: 355, y: 200),
-                           control2: CGPoint(x: 435, y: 228))
-            belly.addLine(to: CGPoint(x: 512, y: 0))
+            belly.addLine(to: CGPoint(x: 0, y: yBase - 14))
+            belly.addCurve(to: CGPoint(x: w, y: yBase + 16),
+                           control1: CGPoint(x: w * 0.35, y: yBase - 4),
+                           control2: CGPoint(x: w * 0.70, y: yBase + 20))
+            belly.addLine(to: CGPoint(x: w, y: 0))
             belly.closeSubpath()
 
-            ctx.setFillColor(NSColor(srgbRed: 0.96, green: 0.98, blue: 0.99, alpha: 1.0).cgColor)
+            ctx.setFillColor(NSColor(srgbRed: 0.98, green: 0.99, blue: 1.0, alpha: 1.0).cgColor)
             ctx.addPath(belly)
             ctx.fillPath()
-            return true
-        }
-    }
-
-    private static func makeJeffTagTexture() -> NSImage {
-        let sz = NSSize(width: 256, height: 256)
-        return NSImage(size: sz, flipped: false) { rect in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            ctx.setFillColor(NSColor(srgbRed: 0.98, green: 0.80, blue: 0.30, alpha: 1.0).cgColor)
-            ctx.fill(rect)
-
-            ctx.setStrokeColor(NSColor(srgbRed: 0.76, green: 0.55, blue: 0.14, alpha: 1.0).cgColor)
-            ctx.setLineWidth(14)
-            ctx.strokeEllipse(in: rect.insetBy(dx: 22, dy: 22))
-
-            let font = NSFont.systemFont(ofSize: 72, weight: .black)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: NSColor(srgbRed: 0.45, green: 0.28, blue: 0.06, alpha: 1.0)
-            ]
-            let s = NSAttributedString(string: "JEFF", attributes: attrs)
-            let b = s.size()
-            s.draw(at: NSPoint(x: (rect.width - b.width) / 2, y: (rect.height - b.height) / 2))
             return true
         }
     }
