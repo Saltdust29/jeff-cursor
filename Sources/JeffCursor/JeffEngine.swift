@@ -16,6 +16,7 @@ final class JeffEngine: NSObject {
     private(set) var renderState = JeffRenderState()
 
     var onUpdate: ((CGPoint, JeffRenderState) -> Void)?
+    var onOptionFileDrag: ((CGPoint) -> Void)?
 
     private var displayLink: AnyObject?
     private var fallbackTimer: Timer?
@@ -375,6 +376,10 @@ final class JeffEngine: NSObject {
         }
         if leftJustReleased {
             isDraggingFile = false
+        }
+
+        if isDraggingFile && NSEvent.modifierFlags.contains(.option) {
+            onOptionFileDrag?(mouse)
         }
 
         // Poll ~/.Trash mtime/size every 0.45s (zero Full Disk Access needed!)
