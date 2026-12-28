@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// MARK: - User Settings (Pure 3D Marvel Rivals Jeff)
+// MARK: - User Settings (Original Gurihiru "It's Jeff!" 3D Companion)
 
 enum JeffSizePreset: String, CaseIterable, Codable {
     case small = "small"
@@ -40,25 +40,25 @@ enum JeffFollowMode: String, CaseIterable, Codable {
 
     var restDistance: CGFloat {
         switch self {
-        case .snug: return 38
-        case .playful: return 62
-        case .chill: return 88
+        case .snug: return 36
+        case .playful: return 56
+        case .chill: return 80
         }
     }
 
     var stiffness: CGFloat {
         switch self {
-        case .snug: return 14.5
-        case .playful: return 9.2
-        case .chill: return 5.8
+        case .snug: return 16.5
+        case .playful: return 11.2
+        case .chill: return 7.0
         }
     }
 
     var maxSpeed: CGFloat {
         switch self {
-        case .snug: return 1650
-        case .playful: return 1220
-        case .chill: return 860
+        case .snug: return 1750
+        case .playful: return 1320
+        case .chill: return 920
         }
     }
 }
@@ -106,7 +106,7 @@ final class JeffSettings {
     }
 }
 
-// MARK: - Marvel Rivals In-Game Behavior States & Particles
+// MARK: - Behavior States, Cursor Hints & Autonomous Micro-Behaviors
 
 enum SystemCursorHint: Equatable {
     case normal
@@ -115,10 +115,21 @@ enum SystemCursorHint: Equatable {
     case grabbing      // Open/closed hand: braced & ready
 }
 
+enum IdleMicroBehavior: Equatable {
+    case none
+    case tippyTaps     // Excited alternating front-paw pitter-patter
+    case lookAtYou     // Breaks 4th wall: turns to camera, curious head tilt + double blink!
+    case tailChase     // Spots his own tail & spins joyfully in a 360° circle!
+    case sniffHop      // Cute rapid nose sniff + cheerful little hop!
+}
+
 enum JeffActionState: Equatable {
-    case idle           // Lobby idle: happy breathing, blinking, curious puppy head-tilt
-    case walking        // Bounding quadruped gallop with wagging tail & panting tongue
-    case finDive        // Shift skill: Hide & Seek dorsal-fin water dash!
+    case idle             // Alive idle with eye tracking & autonomous micro-behaviors
+    case walking          // Springy puppy bounding gallop with banking & head-lead
+    case skidBrake        // Cat Cursor signature "ズサーッ!" braking slide + dust puffs!
+    case finDive          // Shift skill: Hide & Seek dorsal-fin water dash!
+    case petted           // Cursor gently rubbing Jeff's head -> blissful purr wiggle + hearts!
+    case boopJump         // Clicking directly on Jeff -> delighted boop jump + spin wiggle!
     case joyfulSplash     // Left-click / hold: Joyful Splash healing water stream!
     case doubleTapPounce  // Double-click open file/app: excited double paw-slap pounce!
     case fileDragTug      // Dragging a real file/item: clamps jaws, leans back & tugs hard!
@@ -127,17 +138,18 @@ enum JeffActionState: Equatable {
     case volumeSing       // System volume changed: happy singing tilt + music note!
     case volumeMuted      // System muted: sad pouting tightly-shut mouth & droopy brows!
     case healingBubble    // Right-click: Puffed cheeks + glowing 3D Healing Bubble!
-    case itsJeffUlt     // Ultimate ("It's Jeff!"): Whirlpool dive -> giant chomp breach -> chubby full-belly wiggle!
-    case dizzy          // Rapid mouse shake: asymmetric o_O brows, sideways tongue, orbiting stars
-    case napping        // Idle sploot: flat belly pancake, closed 3D eyelids, Zzz
-    case startled       // Waking up: wide startled eyes, raised brows, hop + "!"
+    case itsJeffUlt       // Ultimate ("It's Jeff!"): Whirlpool dive -> chomp breach -> victory wiggle!
+    case dizzy            // Rapid mouse shake: spiral eyes, wavy mouth, orbiting stars
+    case napping          // Idle sploot: flat belly pancake, peaceful closed eyes, Zzz
+    case startled         // Waking up: wide startled eyes, hop + "!"
 }
 
 enum ParticleKind: Equatable {
     case heart
-    case healingBubble   // Big glowing translucent Marvel Rivals healing bubble orb
-    case waterJet        // Sparkling Joyful Splash stream droplets
-    case droplet         // Splash spray droplets
+    case healingBubble
+    case waterJet
+    case droplet
+    case skidPuff         // Soft cute white-aqua dust/foam puff during skid-brake!
     case star
     case musicNote
     case zzz(Bool)
@@ -173,12 +185,22 @@ struct JeffParticle {
 
 struct JeffRenderState {
     var action: JeffActionState = .idle
-    var scale: CGFloat = 1.0
+    var idleMicro: IdleMicroBehavior = .none
+    var idleMicroTime: CGFloat = 0
+    var scale: CGFloat = 0.76
 
     /// +1 facing right, -1 facing left
     var facing: CGFloat = 1.0
-    /// Smooth 3D yaw angle in radians (0 = facing camera +Z)
+    /// Smooth 3D body yaw angle in radians (0 = facing camera +Z)
     var yawAngle: CGFloat = 0.52
+    /// Leading head yaw delta relative to body (head turns FIRST, body catches up!)
+    var headLeadYaw: CGFloat = 0
+    /// Banking roll into sharp turns (lean like a puppy/speedboat!)
+    var bankRoll: CGFloat = 0
+    /// Centrifugal tail whip spring offset
+    var tailWhip: CGFloat = 0
+    /// Secondary spring head bob from acceleration & braking!
+    var headInertiaPitch: CGFloat = 0
 
     var time: CGFloat = 0
     var walkPhase: CGFloat = 0
@@ -187,16 +209,14 @@ struct JeffRenderState {
     var bounceOffset: CGFloat = 0
     var squashX: CGFloat = 1.0
     var squashY: CGFloat = 1.0
+    /// Live real-time eye gaze (-1...1) pointing directly toward cursor!
     var lookX: CGFloat = 0
     var lookY: CGFloat = 0
     var blinkAmount: CGFloat = 0
     var speedRatio: CGFloat = 0
     var diveBlend: CGFloat = 0
-    /// Extra scale for water pool during Ultimate whirlpool
     var whirlpoolScale: CGFloat = 1.0
-    /// Cute curious lobby head-tilt amount (-1...1)
     var curiousTilt: CGFloat = 0
-    /// Live system cursor context (I-beam / pointing hand / grabbing)
     var cursorHint: SystemCursorHint = .normal
     var particles: [JeffParticle] = []
 }

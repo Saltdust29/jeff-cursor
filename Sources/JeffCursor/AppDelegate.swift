@@ -161,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let tipItem = NSMenuItem(title: "左键喷水 / 右键泡泡 / 中键大招 / 拖文件+⌥进大肚兜 / 晃鼠标眩晕", action: nil, keyEquivalent: "")
+        let tipItem = NSMenuItem(title: "摸摸头撸鲨 / 点身上戳鼻头 / 急停滑铲 / 左喷水右泡泡 / 拖文件+⌥大肚兜", action: nil, keyEquivalent: "")
         tipItem.isEnabled = false
         menu.addItem(tipItem)
 

@@ -13,7 +13,7 @@ enum PreviewExporter {
         renderer.scene = controller.scene
         renderer.pointOfView = controller.cameraNode
 
-        let width = 1040
+        let width = 1284
         let height = 620
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
@@ -40,17 +40,35 @@ enum PreviewExporter {
         ctx.setFillColor(NSColor(srgbRed: 0.94, green: 0.96, blue: 0.98, alpha: 1.0).cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        drawLabel("JeffCursor 3D · 《It's Jeff!》绘本线条 3D 动作与表情验收", at: CGPoint(x: 40, y: height - 54), size: 22, bold: true)
+        drawLabel("JeffCursor 3D · 《It's Jeff!》绘本线条 3D 灵动动作与表情验收", at: CGPoint(x: 40, y: height - 54), size: 22, bold: true)
 
         let poses: [(String, JeffRenderState)] = [
-            ("待机歪头杀", {
+            ("待机歪头（活眼追鼠标）", {
                 var s = JeffRenderState()
-                s.action = .idle; s.yawAngle = 0.45; s.curiousTilt = 0.95; s.scale = 1.08
+                s.action = .idle; s.yawAngle = 0.42; s.curiousTilt = 0.85; s.lookX = 0.45; s.lookY = 0.20; s.scale = 1.08
                 return s
             }()),
-            ("陆地欢跑（吐舌咧嘴）", {
+            ("陆地欢跑（活眼 + 吐舌）", {
                 var s = JeffRenderState()
-                s.action = .walking; s.yawAngle = 0.92; s.walkPhase = 1.15; s.speedRatio = 0.85; s.scale = 1.06
+                s.action = .walking; s.yawAngle = 0.82; s.walkPhase = 1.15; s.speedRatio = 0.85; s.lookX = 0.65; s.scale = 1.06
+                return s
+            }()),
+            ("急停滑铲（ズサーッ!）", {
+                var s = JeffRenderState()
+                s.action = .skidBrake; s.yawAngle = 0.72; s.squashX = 1.18; s.squashY = 0.84; s.scale = 1.06
+                s.particles = [
+                    JeffParticle(id: 21, kind: .skidPuff, x: 7.5, y: 1.6, z: 5.0, vx: 0, vy: 0, vz: 0, age: 0.15, lifetime: 0.6, scale: 1.05, rotation: 0, rotationSpeed: 0),
+                    JeffParticle(id: 22, kind: .skidPuff, x: 10.5, y: 2.2, z: 6.2, vx: 0, vy: 0, vz: 0, age: 0.25, lifetime: 0.6, scale: 0.85, rotation: 0, rotationSpeed: 0)
+                ]
+                return s
+            }()),
+            ("摸摸头（惬意呼噜 ♥）", {
+                var s = JeffRenderState()
+                s.action = .petted; s.yawAngle = 0.36; s.squashX = 1.12; s.squashY = 0.88; s.time = 0.25; s.scale = 1.08
+                s.particles = [
+                    JeffParticle(id: 23, kind: .heart, x: -5.5, y: 15.5, z: 4, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1.0, scale: 0.95, rotation: -0.15, rotationSpeed: 0),
+                    JeffParticle(id: 24, kind: .heart, x: 6.2, y: 17.5, z: 4, vx: 0, vy: 0, vz: 0, age: 0.2, lifetime: 1.0, scale: 0.80, rotation: 0.18, rotationSpeed: 0)
+                ]
                 return s
             }()),
             ("左键 · 欢乐水柱", {
@@ -111,8 +129,8 @@ enum PreviewExporter {
         ]
 
         for (i, pose) in poses.enumerated() {
-            let col = i % 4
-            let row = i / 4
+            let col = i % 5
+            let row = i / 5
             let cellX = CGFloat(40 + col * 244)
             let cellY = CGFloat(height - 320 - row * 265)
             let cardRect = CGRect(x: cellX, y: cellY, width: 224, height: 245)
