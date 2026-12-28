@@ -1,0 +1,23 @@
+// swift-tools-version: 5.9
+import PackageDescription
+
+let package = Package(
+    name: "JeffCursor",
+    platforms: [
+        .macOS(.v13)
+    ],
+    products: [
+        .executable(name: "JeffCursor", targets: ["JeffCursor"])
+    ],
+    targets: [
+        .executableTarget(
+            name: "JeffCursor",
+            path: "Sources/JeffCursor",
+            linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("CoreGraphics"),
+                .linkedFramework("QuartzCore")
+            ]
+        )
+    ]
+)
