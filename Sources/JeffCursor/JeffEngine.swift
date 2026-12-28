@@ -30,6 +30,7 @@ final class JeffEngine: NSObject {
     private var lastDragPBChangeCount: Int = NSPasteboard(name: .drag).changeCount
     private var isDraggingFile: Bool = false
     private var dragSparkleTimer: CGFloat = 0
+    private var lastLeftClickTime: CFTimeInterval = 0
 
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
@@ -116,6 +117,15 @@ final class JeffEngine: NSObject {
 
     // MARK: - Marvel Rivals Skill Triggers
 
+    /// Double-Click (open file/app): Excited forward double paw-slap ("Bang! Bang!")
+    func triggerDoubleTapPounce() {
+        enterAction(.doubleTapPounce, duration: 0.62)
+        renderState.squashX = 1.15
+        renderState.squashY = 0.86
+        spawnBurst(kind: .sparkle, count: 3, spreadX: 12, baseY: 14)
+        spawnBurst(kind: .heart, count: 1, spreadX: 8, baseY: 19)
+    }
+
     /// Left-Click: Joyful Splash (quick happy spray burst, or continuous stream while held!)
     func triggerJoyfulSplash() {
         enterAction(.joyfulSplash, duration: 0.56)
@@ -185,7 +195,11 @@ final class JeffEngine: NSObject {
         switch event.type {
         case .leftMouseDown:
             if renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
-                triggerJoyfulSplash()
+                if event.clickCount >= 2 {
+                    triggerDoubleTapPounce()
+                } else {
+                    triggerJoyfulSplash()
+                }
             }
         case .rightMouseDown:
             if renderState.action != .dizzy && renderState.action != .itsJeffUlt {
@@ -261,8 +275,18 @@ final class JeffEngine: NSObject {
             isDraggingFile = false
         }
 
-        if leftJustPressed && !isDraggingFile && renderState.action != .joyfulSplash && renderState.action != .fileDragTug && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
-            triggerJoyfulSplash()
+        if leftJustPressed && !isDraggingFile && renderState.action != .fileDragTug && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
+            if now - lastLeftClickTime < 0.36 {
+                lastLeftClickTime = 0
+                if renderState.action != .doubleTapPounce {
+                    triggerDoubleTapPounce()
+                }
+            } else {
+                lastLeftClickTime = now
+                if renderState.action != .joyfulSplash && renderState.action != .doubleTapPounce {
+                    triggerJoyfulSplash()
+                }
+            }
         } else if rightJustPressed && renderState.action != .healingBubble && renderState.action != .dizzy && renderState.action != .itsJeffUlt {
             triggerHealingBubble()
         } else if middleJustPressed && renderState.action != .itsJeffUlt {
@@ -411,7 +435,7 @@ final class JeffEngine: NSObject {
             }
             return
 
-        case .healingBubble, .startled:
+        case .healingBubble, .doubleTapPounce, .startled:
             if renderState.actionTime >= actionDuration {
                 renderState.action = (speed > 26) ? .walking : .idle
                 renderState.actionTime = 0
@@ -541,6 +565,9 @@ final class JeffEngine: NSObject {
         case .startled:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = sin(p * .pi) * 16.0
+        case .doubleTapPounce:
+            let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
+            renderState.bounceOffset = abs(sin(p * .pi * 2.0)) * 12.0
         case .healingBubble:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = sin(p * .pi) * 7.5

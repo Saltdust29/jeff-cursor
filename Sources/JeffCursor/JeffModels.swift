@@ -107,8 +107,9 @@ enum JeffActionState: Equatable {
     case idle           // Lobby idle: happy breathing, blinking, curious puppy head-tilt
     case walking        // Bounding quadruped gallop with wagging tail & panting tongue
     case finDive        // Shift skill: Hide & Seek dorsal-fin water dash!
-    case joyfulSplash   // Left-click / hold: Joyful Splash healing water stream!
-    case fileDragTug    // Dragging a real file/item: clamps jaws, leans back & tugs hard!
+    case joyfulSplash     // Left-click / hold: Joyful Splash healing water stream!
+    case doubleTapPounce  // Double-click open file/app: excited double paw-slap pounce!
+    case fileDragTug      // Dragging a real file/item: clamps jaws, leans back & tugs hard!
     case healingBubble  // Right-click: Puffed cheeks + glowing 3D Healing Bubble!
     case itsJeffUlt     // Ultimate ("It's Jeff!"): Whirlpool dive -> giant chomp breach -> chubby full-belly wiggle!
     case dizzy          // Rapid mouse shake: asymmetric o_O brows, sideways tongue, orbiting stars

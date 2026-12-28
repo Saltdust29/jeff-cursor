@@ -318,6 +318,7 @@ final class Jeff3DSceneController {
         let isDraggingFile = (state.action == .fileDragTug)
         let isNapping = (state.action == .napping)
         let isSplash = (state.action == .joyfulSplash)
+        let isDoubleTap = (state.action == .doubleTapPounce)
         let isUlt = (state.action == .itsJeffUlt)
 
         let breath = sin(state.time * (isNapping ? 2.1 : 3.4))
@@ -388,9 +389,10 @@ final class Jeff3DSceneController {
         }
 
         let splashRecoilPitch: CGFloat = isSplash ? (-0.16 + sin(state.time * 24.0) * 0.035) : 0
+        let doubleTapPitch: CGFloat = isDoubleTap ? (sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.22) : 0
         let dragTugPitch: CGFloat = isDraggingFile ? (-0.22 + sin(state.time * 15.0) * 0.04) : 0
         let gallopPitch: CGFloat = isWalking ? cos(state.walkPhase) * 0.08 : 0
-        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + dragTugPitch + gallopPitch)
+        let pitch = isUlt ? ultPitch : (-state.tiltAngle * 0.62 + splashRecoilPitch + doubleTapPitch + dragTugPitch + gallopPitch)
         jeffTiltNode.eulerAngles = SCNVector3(pitch, 0, waddleRoll)
 
         // Metal Hide & Seek / Ultimate water clipping
@@ -430,6 +432,7 @@ final class Jeff3DSceneController {
         let isDraggingFile = (state.action == .fileDragTug)
         let isNapping = (state.action == .napping)
         let isSplash = (state.action == .joyfulSplash)
+        let isDoubleTap = (state.action == .doubleTapPounce)
         let isBubble = (state.action == .healingBubble)
         let isUlt = (state.action == .itsJeffUlt)
         let isDizzy = (state.action == .dizzy)
@@ -463,6 +466,13 @@ final class Jeff3DSceneController {
             frontRightSwing = 0.34 - rec
             hindLeftSwing = 0.24
             hindRightSwing = -0.24
+        } else if isDoubleTap {
+            // Excited rapid double paw-slap ("Bang! Bang!")!
+            let slap = sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0)
+            frontLeftSwing = -0.32 - slap * 0.58
+            frontRightSwing = 0.32 + slap * 0.58
+            hindLeftSwing = 0.22
+            hindRightSwing = -0.22
         } else if isBubble {
             // Little excited front-paw lift while spitting Healing Bubble
             frontLeftSwing = -0.45
@@ -557,6 +567,10 @@ final class Jeff3DSceneController {
             headYaw = sin(t * 14.0) * 0.06
             headPitch = -0.20
             headTilt = 0.08 * sin(t * 9.0)
+        } else if isDoubleTap {
+            headYaw = 0
+            headPitch = sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.22
+            headTilt = sin(state.time * 16.0) * 0.14
         } else if isBubble {
             headYaw = 0
             headPitch = -0.24
@@ -643,6 +657,15 @@ final class Jeff3DSceneController {
             targetHappySquint = 0.75
             targetBrowL = 3.5
             targetBrowR = 3.5
+
+        case .doubleTapPounce:
+            // Joyful open smile + happy squinting eyes while double-slapping a file open!
+            targetJaw = 0.36
+            targetTongue = 0.40
+            targetSmile = 0.95
+            targetHappySquint = 0.88
+            targetBrowL = 4.0
+            targetBrowR = 4.0
 
         case .healingBubble:
             // Right-click Healing Bubble: big adorable puffed-out cheeks + open "O" spit!
