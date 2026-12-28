@@ -49,7 +49,8 @@ final class Jeff3DSceneController {
     private lazy var glyphTextures: [String: NSImage] = [
         "Z": Self.makeGlyphImage("Z", color: NSColor(srgbRed: 0.44, green: 0.66, blue: 0.96, alpha: 1.0), size: 96),
         "z": Self.makeGlyphImage("z", color: NSColor(srgbRed: 0.56, green: 0.76, blue: 0.98, alpha: 1.0), size: 96),
-        "!": Self.makeGlyphImage("!", color: NSColor(srgbRed: 0.98, green: 0.34, blue: 0.38, alpha: 1.0), size: 96)
+        "!": Self.makeGlyphImage("!", color: NSColor(srgbRed: 0.98, green: 0.34, blue: 0.38, alpha: 1.0), size: 96),
+        "♪": Self.makeGlyphImage("♪", color: NSColor(srgbRed: 0.22, green: 0.76, blue: 0.98, alpha: 1.0), size: 96)
     ]
 
     init(transparentBackground: Bool = true) {
@@ -439,6 +440,8 @@ final class Jeff3DSceneController {
         let isSplash = (state.action == .joyfulSplash)
         let isDoubleTap = (state.action == .doubleTapPounce)
         let isBubble = (state.action == .healingBubble)
+        let isSing = (state.action == .volumeSing)
+        let isMuted = (state.action == .volumeMuted)
         let isUlt = (state.action == .itsJeffUlt)
         let isDizzy = (state.action == .dizzy)
         let isStartled = (state.action == .startled)
@@ -576,6 +579,16 @@ final class Jeff3DSceneController {
             headYaw = 0
             headPitch = sin(min(1.0, state.actionTime / 0.62) * .pi * 4.0) * 0.22
             headTilt = sin(state.time * 16.0) * 0.14
+        } else if isSing {
+            // Happy upward singing howl tilt!
+            headYaw = sin(t * 10.0) * 0.14
+            headPitch = -0.34
+            headTilt = sin(t * 10.0) * 0.20
+        } else if isMuted {
+            // Pitiful droopy head looking up at you!
+            headYaw = 0.08 * sin(t * 4.0)
+            headPitch = 0.24
+            headTilt = -0.22
         } else if isBubble {
             headYaw = 0
             headPitch = -0.24
@@ -697,6 +710,24 @@ final class Jeff3DSceneController {
             targetHappySquint = 0.88
             targetBrowL = 4.0
             targetBrowR = 4.0
+
+        case .volumeSing:
+            // Joyful singing "Mrrr ♪" open mouth + happy squinting eyes + raised brows!
+            targetJaw = 0.34 + sin(t * 16.0) * 0.06
+            targetTongue = 0.25
+            targetSmile = 0.90
+            targetHappySquint = 0.80
+            targetBrowL = 4.5
+            targetBrowR = 4.5
+
+        case .volumeMuted:
+            // Tightly shut pouting mouth + sad droopy brows!
+            targetJaw = 0.0
+            targetSmile = -0.35
+            targetPuff = 0.25
+            targetLidClose = 0.28
+            targetBrowL = -4.2
+            targetBrowR = -4.2
 
         case .healingBubble:
             // Right-click Healing Bubble: big adorable puffed-out cheeks + open "O" spit!
@@ -894,7 +925,7 @@ final class Jeff3DSceneController {
             let s = p.scale
             node.scale = SCNVector3(s, s, s)
             switch p.kind {
-            case .zzz, .exclamation:
+            case .zzz, .exclamation, .musicNote:
                 node.eulerAngles = SCNVector3(-0.32, 0, p.rotation * 0.4)
             default:
                 node.eulerAngles = SCNVector3(p.rotation * 0.4, p.rotation, p.rotation * 0.3)
@@ -974,6 +1005,15 @@ final class Jeff3DSceneController {
             mat.diffuse.contents = NSColor(srgbRed: 1.0, green: 0.95, blue: 0.58, alpha: 1.0)
             sphere.materials = [mat]
             node.geometry = sphere
+
+        case .musicNote:
+            let plane = SCNPlane(width: 4.8, height: 4.8)
+            let mat = SCNMaterial()
+            mat.lightingModel = .constant
+            mat.diffuse.contents = glyphTextures["♪"]
+            mat.writesToDepthBuffer = false
+            plane.materials = [mat]
+            node.geometry = plane
 
         case .zzz(let isBig):
             let plane = SCNPlane(width: isBig ? 4.8 : 3.4, height: isBig ? 4.8 : 3.4)

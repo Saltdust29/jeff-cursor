@@ -40,6 +40,10 @@ final class JeffEngine: NSObject {
     private var trashPollTimer: CGFloat = 0.5
     private var trashBurpDone: Bool = false
 
+    // Zero-permission CoreAudio volume & mute monitor
+    private let volumeMonitor = SystemVolumeMonitor()
+    private var volumePollTimer: CGFloat = 0.25
+
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
@@ -148,6 +152,23 @@ final class JeffEngine: NSObject {
     }
 
     // MARK: - Marvel Rivals Skill Triggers
+
+    /// Volume adjusted: Happy Jeff sings "Mrrr ♪" with musical note!
+    func triggerVolumeSing() {
+        enterAction(.volumeSing, duration: 0.85)
+        renderState.diveBlend = 0
+        renderState.squashX = 0.92
+        renderState.squashY = 1.10
+        spawnBurst(kind: .musicNote, count: 2, spreadX: 9, baseY: 18)
+    }
+
+    /// System muted: Jeff clamps mouth shut with sad droopy brows!
+    func triggerVolumeMuted() {
+        enterAction(.volumeMuted, duration: 1.25)
+        renderState.diveBlend = 0
+        renderState.squashX = 1.06
+        renderState.squashY = 0.94
+    }
 
     /// Trash event: Greedy land shark chomps the trashed file, chews happily, and burps a bubble!
     func triggerTrashChomp() {
@@ -344,6 +365,26 @@ final class JeffEngine: NSObject {
             triggerItsJeffUlt()
         }
 
+        // Poll CoreAudio default output volume & mute every 0.22s
+        volumePollTimer -= dt
+        if volumePollTimer <= 0 {
+            volumePollTimer = 0.22
+            if let reaction = volumeMonitor.poll(), renderState.action != .itsJeffUlt {
+                switch reaction {
+                case .sing:
+                    triggerVolumeSing()
+                case .loudShock:
+                    enterAction(.startled, duration: 0.55)
+                    renderState.diveBlend = 0
+                    renderState.squashX = 0.84
+                    renderState.squashY = 1.20
+                    spawnBurst(kind: .exclamation, count: 1, spreadX: 3, baseY: 22)
+                case .muted:
+                    triggerVolumeMuted()
+                }
+            }
+        }
+
         // Idle & wake-up
         if mouseMoveDist > 1.5 || buttons != 0 {
             if renderState.action == .napping {
@@ -508,7 +549,7 @@ final class JeffEngine: NSObject {
             }
             return
 
-        case .healingBubble, .doubleTapPounce, .startled:
+        case .healingBubble, .doubleTapPounce, .volumeSing, .volumeMuted, .startled:
             if renderState.actionTime >= actionDuration {
                 renderState.action = (speed > 26) ? .walking : .idle
                 renderState.actionTime = 0
@@ -648,6 +689,9 @@ final class JeffEngine: NSObject {
         case .doubleTapPounce:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = abs(sin(p * .pi * 2.0)) * 12.0
+        case .volumeSing:
+            let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
+            renderState.bounceOffset = sin(p * .pi) * 9.0
         case .healingBubble:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = sin(p * .pi) * 7.5

@@ -20,7 +20,9 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("SceneKit"),
                 .linkedFramework("Metal"),
-                .linkedFramework("QuartzCore")
+                .linkedFramework("QuartzCore"),
+                .linkedFramework("CoreAudio"),
+                .linkedFramework("AudioToolbox")
             ]
         )
     ]
