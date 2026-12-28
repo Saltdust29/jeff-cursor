@@ -99,6 +99,11 @@ final class JeffSettings {
         get { defaults.object(forKey: "jeff.particles") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "jeff.particles") }
     }
+
+    var windowPerchEnabled: Bool {
+        get { defaults.object(forKey: "jeff.windowPerch") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "jeff.windowPerch") }
+    }
 }
 
 // MARK: - Marvel Rivals In-Game Behavior States & Particles

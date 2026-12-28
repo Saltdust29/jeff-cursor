@@ -101,6 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         particlesItem.state = settings.particlesEnabled ? .on : .off
         menu.addItem(particlesItem)
 
+        let perchItem = NSMenuItem(title: "闲置爬上活动窗口顶边打盹", action: #selector(toggleWindowPerch), keyEquivalent: "")
+        perchItem.target = self
+        perchItem.state = settings.windowPerchEnabled ? .on : .off
+        menu.addItem(perchItem)
+
         menu.addItem(.separator())
 
         // Marvel Rivals In-Game Skills Menu (no scroll roll!)
@@ -174,6 +179,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleParticles() {
         JeffSettings.shared.particlesEnabled.toggle()
+        rebuildMenu()
+    }
+
+    @objc private func toggleWindowPerch() {
+        JeffSettings.shared.windowPerchEnabled.toggle()
         rebuildMenu()
     }
 

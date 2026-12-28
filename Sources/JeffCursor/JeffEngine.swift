@@ -55,6 +55,10 @@ final class JeffEngine: NSObject {
     private lazy var openHandData: Data? = NSCursor.openHand.image.tiffRepresentation
     private lazy var closedHandData: Data? = NSCursor.closedHand.image.tiffRepresentation
 
+    // Idle window-top perch target
+    private var perchTarget: CGPoint?
+    private var isPerchedOnWindow: Bool = false
+
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
@@ -442,6 +446,8 @@ final class JeffEngine: NSObject {
 
         // Idle & wake-up
         if mouseMoveDist > 1.5 || buttons != 0 {
+            perchTarget = nil
+            isPerchedOnWindow = false
             if renderState.action == .napping {
                 enterAction(.startled, duration: 0.42)
                 renderState.squashX = 0.86
@@ -451,6 +457,14 @@ final class JeffEngine: NSObject {
             idleSeconds = 0
         } else {
             idleSeconds += dt
+            if JeffSettings.shared.windowPerchEnabled && idleSeconds >= 5.5 && perchTarget == nil && !isPerchedOnWindow {
+                if let pt = WindowPerchTracker.perchPoint(near: position) {
+                    // Only climb if reasonably close to current window edge (< 750pt)
+                    if hypot(pt.x - position.x, pt.y - position.y) < 750 {
+                        perchTarget = pt
+                    }
+                }
+            }
         }
 
         // Rapid shake -> Dizzy!
@@ -470,33 +484,55 @@ final class JeffEngine: NSObject {
             lastMoveDirX = dirX
         }
 
-        // Jitter-free radial resting ring below pointer (steps back politely when typing I-beam!)
+        // Jitter-free radial resting ring below pointer (or cozy perch climb onto frontmost window top edge!)
         let mode = JeffSettings.shared.followMode
         let politeExtra: CGFloat = (renderState.cursorHint == .textInput) ? 46.0 : 0.0
         let effectiveRestDist = mode.restDistance + politeExtra
-        let anchor = CGPoint(x: mouse.x, y: mouse.y - 18.0)
-        let vecX = position.x - anchor.x
-        let vecY = position.y - anchor.y
-        let distFromAnchor = hypot(vecX, vecY)
 
-        let chaseDist = max(0, distFromAnchor - effectiveRestDist)
-        let canMove = renderState.action != .dizzy && renderState.action != .napping && renderState.action != .itsJeffUlt
-        if chaseDist > 2.0 && canMove {
+        let chaseDist: CGFloat
+        let targetX: CGFloat
+        let targetY: CGFloat
+
+        if let perch = perchTarget {
+            let d = hypot(perch.x - position.x, perch.y - position.y)
+            chaseDist = d
+            targetX = perch.x
+            targetY = perch.y
+            if d < 8.0 {
+                perchTarget = nil
+                isPerchedOnWindow = true
+                renderState.bounceOffset = 7.0 // cute little settle hop onto the window edge!
+            }
+        } else if isPerchedOnWindow {
+            chaseDist = 0
+            targetX = position.x
+            targetY = position.y
+        } else {
+            let anchor = CGPoint(x: mouse.x, y: mouse.y - 18.0)
+            let vecX = position.x - anchor.x
+            let vecY = position.y - anchor.y
+            let distFromAnchor = hypot(vecX, vecY)
+            chaseDist = max(0, distFromAnchor - effectiveRestDist)
             let nx = (distFromAnchor > 0.001) ? (vecX / distFromAnchor) : -1.0
             let ny = (distFromAnchor > 0.001) ? (vecY / distFromAnchor) : 0.0
-            let targetX = anchor.x + nx * effectiveRestDist
-            let targetY = anchor.y + ny * effectiveRestDist
+            targetX = anchor.x + nx * effectiveRestDist
+            targetY = anchor.y + ny * effectiveRestDist
+        }
 
-            let desiredVx = (targetX - position.x) * mode.stiffness
-            let desiredVy = (targetY - position.y) * mode.stiffness
+        let canMove = renderState.action != .dizzy && renderState.action != .napping && renderState.action != .itsJeffUlt
+        if chaseDist > 2.0 && canMove {
+            let climbStiffness: CGFloat = (perchTarget != nil) ? 5.2 : mode.stiffness
+            let desiredVx = (targetX - position.x) * climbStiffness
+            let desiredVy = (targetY - position.y) * climbStiffness
 
             let alpha = 1.0 - exp(-14.0 * dt)
             velocity.x += (desiredVx - velocity.x) * alpha
             velocity.y += (desiredVy - velocity.y) * alpha
 
             let speed = hypot(velocity.x, velocity.y)
-            if speed > mode.maxSpeed {
-                let s = mode.maxSpeed / speed
+            let maxSpd: CGFloat = (perchTarget != nil) ? 420.0 : mode.maxSpeed
+            if speed > maxSpd {
+                let s = maxSpd / speed
                 velocity.x *= s
                 velocity.y *= s
             }
