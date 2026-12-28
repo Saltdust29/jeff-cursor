@@ -319,6 +319,7 @@ final class Jeff3DSceneController {
         let isNapping = (state.action == .napping)
         let isSplash = (state.action == .joyfulSplash)
         let isDoubleTap = (state.action == .doubleTapPounce)
+        let isTrashChomp = (state.action == .trashChomp)
         let isUlt = (state.action == .itsJeffUlt)
 
         let breath = sin(state.time * (isNapping ? 2.1 : 3.4))
@@ -366,10 +367,11 @@ final class Jeff3DSceneController {
 
         jeffPivot.eulerAngles = SCNVector3(0, state.yawAngle, 0)
 
-        // Squash & stretch + chubby belly inflation after Ultimate gulp!
-        let sx = state.squashX * ultBellyInflation * (1.0 + breath * (isNapping ? 0.036 : 0.015))
+        // Squash & stretch + chubby belly inflation after Ultimate gulp or Trash feast!
+        let trashBelly: CGFloat = (isTrashChomp && state.actionTime >= 0.45) ? 1.14 : 1.0
+        let sx = state.squashX * ultBellyInflation * trashBelly * (1.0 + breath * (isNapping ? 0.036 : 0.015))
         let sy = state.squashY * (1.0 - breath * (isNapping ? 0.032 : 0.012))
-        let sz = state.squashX * (1.0 + (ultBellyInflation - 1.0) * 0.6)
+        let sz = state.squashX * (1.0 + (ultBellyInflation * trashBelly - 1.0) * 0.6)
         jeffPivot.scale = SCNVector3(sx, sy, sz)
 
         // Body pitch & roll (no scroll somersault!)
@@ -382,6 +384,9 @@ final class Jeff3DSceneController {
         } else if isUlt && state.actionTime >= 1.48 {
             // Happy full-belly victory wiggle!
             waddleRoll = sin(state.time * 16.0) * 0.15
+        } else if isTrashChomp && state.actionTime >= 0.45 {
+            // Satisfied chewing wiggle!
+            waddleRoll = sin(state.time * 14.0) * 0.11
         } else if state.action == .dizzy {
             waddleRoll = sin(state.time * 13.0) * 0.24
         } else {
@@ -657,6 +662,32 @@ final class Jeff3DSceneController {
             targetHappySquint = 0.75
             targetBrowL = 3.5
             targetBrowR = 3.5
+
+        case .trashChomp:
+            let ct = state.actionTime
+            if ct < 0.42 {
+                // Big greedy open shark chomp!
+                targetJaw = 0.48
+                targetTongue = 0.35
+                targetSmile = 0.70
+                targetBrowFurrow = 0.60
+            } else if ct < 1.05 {
+                // Happy chewing with puffed cheeks & squinting smile!
+                targetJaw = 0.06 + abs(sin(t * 14.0)) * 0.12
+                targetPuff = 1.12
+                targetSmile = 0.90
+                targetHappySquint = 0.85
+                targetBrowL = 2.5
+                targetBrowR = 2.5
+            } else {
+                // Cute satisfied bubble burp!
+                targetJaw = 0.24
+                targetPuff = 0.70
+                targetSmile = 0.80
+                targetHappySquint = 0.65
+                targetBrowL = 3.5
+                targetBrowR = 3.5
+            }
 
         case .doubleTapPounce:
             // Joyful open smile + happy squinting eyes while double-slapping a file open!

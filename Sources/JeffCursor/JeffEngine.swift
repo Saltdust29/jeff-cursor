@@ -32,6 +32,14 @@ final class JeffEngine: NSObject {
     private var dragSparkleTimer: CGFloat = 0
     private var lastLeftClickTime: CFTimeInterval = 0
 
+    // Zero-permission Trash watcher via stat(~/.Trash)
+    private let trashPath: String = NSHomeDirectory() + "/.Trash"
+    private var lastTrashMtimeSec: Int = 0
+    private var lastTrashMtimeNsec: Int = 0
+    private var lastTrashSize: Int64 = 0
+    private var trashPollTimer: CGFloat = 0.5
+    private var trashBurpDone: Bool = false
+
     // Shake detection
     private var lastMoveDirX: CGFloat = 0
     private var shakeFlipTimes: [CFTimeInterval] = []
@@ -57,7 +65,31 @@ final class JeffEngine: NSObject {
         self.lastMousePos = mouse
         self.position = CGPoint(x: mouse.x - 58, y: mouse.y - 38)
         super.init()
+        snapshotTrashStat()
         syncSettings()
+    }
+
+    private func snapshotTrashStat() {
+        var sb = stat()
+        if stat(trashPath, &sb) == 0 {
+            lastTrashMtimeSec = sb.st_mtimespec.tv_sec
+            lastTrashMtimeNsec = sb.st_mtimespec.tv_nsec
+            lastTrashSize = sb.st_size
+        }
+    }
+
+    private func checkTrashChanged() -> Bool {
+        var sb = stat()
+        guard stat(trashPath, &sb) == 0 else { return false }
+        let changed = (sb.st_mtimespec.tv_sec != lastTrashMtimeSec)
+            || (sb.st_mtimespec.tv_nsec != lastTrashMtimeNsec)
+            || (sb.st_size != lastTrashSize)
+        if changed {
+            lastTrashMtimeSec = sb.st_mtimespec.tv_sec
+            lastTrashMtimeNsec = sb.st_mtimespec.tv_nsec
+            lastTrashSize = sb.st_size
+        }
+        return changed
     }
 
     func syncSettings() {
@@ -116,6 +148,16 @@ final class JeffEngine: NSObject {
     }
 
     // MARK: - Marvel Rivals Skill Triggers
+
+    /// Trash event: Greedy land shark chomps the trashed file, chews happily, and burps a bubble!
+    func triggerTrashChomp() {
+        enterAction(.trashChomp, duration: 1.48)
+        trashBurpDone = false
+        renderState.diveBlend = 0
+        renderState.squashX = 0.88
+        renderState.squashY = 1.15
+        spawnBurst(kind: .sparkle, count: 2, spreadX: 10, baseY: 16)
+    }
 
     /// Double-Click (open file/app): Excited forward double paw-slap ("Bang! Bang!")
     func triggerDoubleTapPounce() {
@@ -273,6 +315,15 @@ final class JeffEngine: NSObject {
         }
         if leftJustReleased {
             isDraggingFile = false
+        }
+
+        // Poll ~/.Trash mtime/size every 0.45s (zero Full Disk Access needed!)
+        trashPollTimer -= dt
+        if trashPollTimer <= 0 {
+            trashPollTimer = 0.45
+            if checkTrashChanged() && renderState.action != .itsJeffUlt {
+                triggerTrashChomp()
+            }
         }
 
         if leftJustPressed && !isDraggingFile && renderState.action != .fileDragTug && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
@@ -435,6 +486,28 @@ final class JeffEngine: NSObject {
             }
             return
 
+        case .trashChomp:
+            if renderState.actionTime >= 1.05 && !trashBurpDone {
+                trashBurpDone = true
+                // Satisfied bubble burp!
+                if JeffSettings.shared.particlesEnabled {
+                    let dirX = sin(renderState.yawAngle)
+                    let dirZ = cos(renderState.yawAngle)
+                    appendParticle(
+                        kind: .healingBubble,
+                        x: dirX * 12.5, y: 11.0, z: dirZ * 12.5,
+                        vx: dirX * 12.0, vy: 11.0, vz: dirZ * 10.0,
+                        lifetime: 1.15, scale: 0.92
+                    )
+                    spawnBurst(kind: .heart, count: 1, spreadX: 8, baseY: 20)
+                }
+            }
+            if renderState.actionTime >= actionDuration {
+                renderState.action = (speed > 26) ? .walking : .idle
+                renderState.actionTime = 0
+            }
+            return
+
         case .healingBubble, .doubleTapPounce, .startled:
             if renderState.actionTime >= actionDuration {
                 renderState.action = (speed > 26) ? .walking : .idle
@@ -565,6 +638,13 @@ final class JeffEngine: NSObject {
         case .startled:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = sin(p * .pi) * 16.0
+        case .trashChomp:
+            if renderState.actionTime < 0.45 {
+                let p = renderState.actionTime / 0.45
+                renderState.bounceOffset = sin(p * .pi) * 14.0
+            } else {
+                renderState.bounceOffset *= exp(-10.0 * dt)
+            }
         case .doubleTapPounce:
             let p = min(1.0, renderState.actionTime / max(0.01, actionDuration))
             renderState.bounceOffset = abs(sin(p * .pi * 2.0)) * 12.0
