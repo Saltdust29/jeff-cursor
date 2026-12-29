@@ -5,7 +5,6 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var overlayWindow: JeffOverlayWindow!
-    private var bellyPocket: JeffBellyPocketPanel!
     private var engine: JeffEngine!
 
     private var fullscreenPollTimer: Timer?
@@ -15,25 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
 
         overlayWindow = JeffOverlayWindow()
-        bellyPocket = JeffBellyPocketPanel()
         engine = JeffEngine()
-
-        bellyPocket.onFilesSwallowed = { [weak self] _ in
-            self?.ensureVisible()
-            self?.engine.triggerTrashChomp()
-        }
-        bellyPocket.onFileSpatOut = { [weak self] _ in
-            self?.ensureVisible()
-            self?.engine.triggerHealingBubble()
-        }
-        bellyPocket.onStashCountChanged = { [weak self] _ in
-            self?.rebuildMenu()
-        }
-
-        engine.onOptionFileDrag = { [weak self] pt in
-            guard let self, !self.bellyPocket.isVisible else { return }
-            self.bellyPocket.showNear(point: pt)
-        }
 
         engine.onPreferredFPSChange = { [weak self] fps in
             self?.overlayWindow.setPreferredFPS(fps)
@@ -143,14 +124,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem.target = self
         menu.addItem(toggleItem)
 
-        let pocketCount = bellyPocket?.stashedURLs.count ?? 0
-        let pocketTitle = pocketCount > 0
-            ? "打开杰夫大肚兜（含着 \(pocketCount) 个文件）"
-            : "打开杰夫大肚兜（文件中转暂存）"
-        let pocketItem = NSMenuItem(title: pocketTitle, action: #selector(toggleBellyPocket), keyEquivalent: "b")
-        pocketItem.target = self
-        menu.addItem(pocketItem)
-
         // Size submenu
         let sizeMenuItem = NSMenuItem(title: "体型大小", action: nil, keyEquivalent: "")
         let sizeSubmenu = NSMenu()
@@ -253,14 +226,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             engine.triggerJoyfulSplash()
         }
         rebuildMenu()
-    }
-
-    @objc private func toggleBellyPocket() {
-        if bellyPocket.isVisible {
-            bellyPocket.orderOut(nil)
-        } else {
-            bellyPocket.showNear(point: nil)
-        }
     }
 
     @objc private func selectSize(_ sender: NSMenuItem) {
