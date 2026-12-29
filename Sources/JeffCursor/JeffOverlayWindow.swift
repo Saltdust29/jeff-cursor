@@ -1,37 +1,38 @@
 import AppKit
 import CoreGraphics
 import QuartzCore
-import SceneKit
 
-/// Click-through transparent `SCNView` subclass.
-final class TransparentJeffSCNView: SCNView {
+/// Click-through Retina CoreGraphics canvas view rendering 2.5D minimalist line-art Jeff.
+final class JeffCanvasView: NSView {
+    var renderState = JeffRenderState()
+
     override var isOpaque: Bool { false }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
     }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.clear(bounds)
+        JeffVectorRenderer.draw(in: ctx, size: bounds.size, state: renderState)
+    }
 }
 
-/// Ultra-smooth 120Hz GPU-composited transparent 3D floating overlay with Adaptive FPS & zero-cost pause.
-/// Keeps ONE stationary full-screen click-through `NSPanel` (zero full-screen Metal buffer!)
-/// and glides a compact `250×250` transparent Metal `SCNView` inside it via CoreAnimation.
+/// Ultra-smooth 120Hz GPU-composited transparent floating overlay.
+/// Keeps ONE stationary full-screen click-through `NSPanel` (zero full-screen backing buffer!)
+/// and glides a compact `260×260` Retina CoreGraphics `JeffCanvasView` inside it via CoreAnimation.
 final class JeffOverlayWindow: NSPanel {
-    private let viewportSize: CGFloat = 250
+    private let viewportSize: CGFloat = 260
     private let containerView: NSView
-    private let scnView: TransparentJeffSCNView
-    private let sceneController: Jeff3DSceneController
+    private let canvasView: JeffCanvasView
     private var screenObserver: NSObjectProtocol?
-    private var currentPreferredFPS: Int = 120
     private var isRenderingPaused: Bool = false
 
     init() {
         let unionFrame = Self.allScreensUnionFrame()
         self.containerView = NSView(frame: NSRect(origin: .zero, size: unionFrame.size))
-        self.sceneController = Jeff3DSceneController(transparentBackground: true)
-        self.scnView = TransparentJeffSCNView(
-            frame: NSRect(x: 0, y: 0, width: 250, height: 250),
-            options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue]
-        )
+        self.canvasView = JeffCanvasView(frame: NSRect(x: 0, y: 0, width: 260, height: 260))
 
         super.init(
             contentRect: unionFrame,
@@ -64,21 +65,14 @@ final class JeffOverlayWindow: NSPanel {
         containerView.wantsLayer = true
         containerView.layer = rootLayer
 
-        // Configure compact transparent Metal 3D viewport
-        scnView.scene = sceneController.scene
-        scnView.pointOfView = sceneController.cameraNode
-        scnView.backgroundColor = .clear
-        scnView.antialiasingMode = .multisampling4X
-        scnView.autoenablesDefaultLighting = false
-        scnView.allowsCameraControl = false
-        scnView.rendersContinuously = true
-        scnView.preferredFramesPerSecond = 120
-        scnView.wantsLayer = true
-        scnView.layer?.isOpaque = false
-        scnView.layer?.backgroundColor = NSColor.clear.cgColor
-        scnView.layer?.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        // Configure compact Retina 2.5D vector canvas
+        canvasView.wantsLayer = true
+        canvasView.layer?.isOpaque = false
+        canvasView.layer?.backgroundColor = NSColor.clear.cgColor
+        canvasView.layer?.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        canvasView.layerContentsRedrawPolicy = .onSetNeedsDisplay
 
-        containerView.addSubview(scnView)
+        containerView.addSubview(canvasView)
         contentView = containerView
 
         screenObserver = NotificationCenter.default.addObserver(
@@ -107,19 +101,14 @@ final class JeffOverlayWindow: NSPanel {
         containerView.frame = NSRect(origin: .zero, size: unionFrame.size)
     }
 
-    /// Pauses Metal rendering completely when hidden or auto-hidden in fullscreen (0% GPU/CPU usage!).
+    /// Pauses redraws completely when hidden or auto-hidden in fullscreen (0% CPU/GPU usage!).
     func setRenderingPaused(_ paused: Bool) {
-        guard paused != isRenderingPaused else { return }
         isRenderingPaused = paused
-        scnView.rendersContinuously = !paused
-        scnView.isPlaying = !paused
     }
 
-    /// Adaptive FPS scaling (120Hz active / 60Hz calm idle / 30Hz napping) to save MacBook battery!
+    /// Adaptive FPS is driven directly by `JeffEngine`'s CADisplayLink (no duplicate render loop!).
     func setPreferredFPS(_ fps: Int) {
-        guard fps != currentPreferredFPS else { return }
-        currentPreferredFPS = fps
-        scnView.preferredFramesPerSecond = fps
+        // No-op: single CADisplayLink tick drives redraws cleanly at exact target FPS.
     }
 
     func update(globalCenter: CGPoint, state: JeffRenderState) {
@@ -127,16 +116,16 @@ final class JeffOverlayWindow: NSPanel {
         let localX = globalCenter.x - frame.origin.x
         let localY = globalCenter.y - frame.origin.y
 
-        // Update 3D skeletal pose + materials + particles
-        sceneController.apply(state: state)
+        canvasView.renderState = state
+        canvasView.setNeedsDisplay(canvasView.bounds)
 
         // Sub-pixel GPU layer repositioning inside stationary window (zero WindowServer IPC!)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let layer = scnView.layer {
+        if let layer = canvasView.layer {
             layer.position = CGPoint(x: localX, y: localY)
         } else {
-            scnView.frame.origin = NSPoint(x: localX - viewportSize / 2, y: localY - viewportSize / 2)
+            canvasView.frame.origin = NSPoint(x: localX - viewportSize / 2, y: localY - viewportSize / 2)
         }
         CATransaction.commit()
     }

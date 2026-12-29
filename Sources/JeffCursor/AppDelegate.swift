@@ -102,7 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
             button.image = makeSharkFinMenuIcon()
-            button.toolTip = "JeffCursor 3D · 《It's Jeff!》陆行鲨杰夫"
+            button.toolTip = "JeffCursor · 《It's Jeff!》陆行鲨杰夫"
         }
         rebuildMenu()
     }
@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let settings = JeffSettings.shared
 
-        let titleItem = NSMenuItem(title: "🦈 3D 陆行鲨杰夫光标 (It's Jeff!)", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "🦈 陆行鲨杰夫光标 (It's Jeff!)", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
         menu.addItem(.separator())
@@ -157,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         diveItem.state = settings.finDiveEnabled ? .on : .off
         menu.addItem(diveItem)
 
-        let particlesItem = NSMenuItem(title: "3D 水柱 / 治愈泡泡与特效粒子", action: #selector(toggleParticles), keyEquivalent: "")
+        let particlesItem = NSMenuItem(title: "水柱 / 治愈泡泡与漫画特效粒子", action: #selector(toggleParticles), keyEquivalent: "")
         particlesItem.target = self
         particlesItem.state = settings.particlesEnabled ? .on : .off
         menu.addItem(particlesItem)

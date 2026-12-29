@@ -7,7 +7,7 @@ BUILD_DIR="$ROOT_DIR/.build/release"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 
-echo "==> Building $APP_NAME 3D (release)..."
+echo "==> Building $APP_NAME (release)..."
 cd "$ROOT_DIR"
 swift build -c release
 
@@ -18,7 +18,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "$BUILD_DIR/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-# Generate crisp 3D AppIcon.icns directly from the compiled binary
+# Generate crisp AppIcon.icns directly from the compiled binary
 ICON_PNG="$DIST_DIR/AppIcon-512.png"
 ICONSET="$DIST_DIR/AppIcon.iconset"
 rm -rf "$ICONSET"
@@ -54,7 +54,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
     <key>CFBundleName</key>
     <string>JeffCursor</string>
     <key>CFBundleDisplayName</key>
-    <string>JeffCursor 3D 杰夫光标</string>
+    <string>JeffCursor 杰夫光标</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -73,4 +73,4 @@ EOF
 
 codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 
-echo "==> Done! Self-contained 3D App bundle ready at: $APP_BUNDLE"
+echo "==> Done! Self-contained App bundle ready at: $APP_BUNDLE"

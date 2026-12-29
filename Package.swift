@@ -15,8 +15,6 @@ let package = Package(
             path: "Sources/JeffCursor",
             linkerSettings: [
                 .linkedFramework("AppKit"),
-                .linkedFramework("SceneKit"),
-                .linkedFramework("Metal"),
                 .linkedFramework("QuartzCore"),
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
