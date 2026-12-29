@@ -14,6 +14,8 @@ final class Jeff3DSceneController {
 
     private let rig: VinylJeffRig
     private var currentMood: JeffFaceMood = .idle
+    private var lastClipEnabled: Float = -1.0
+    private var lastWaterWorldY: Float = -999.0
 
     private let shadowNode = SCNNode()
     private let waterPoolNode = SCNNode()
@@ -26,6 +28,94 @@ final class Jeff3DSceneController {
         "!": Self.makeGlyphImage("!", color: NSColor(srgbRed: 0.98, green: 0.34, blue: 0.38, alpha: 1.0), size: 96),
         "♪": Self.makeGlyphImage("♪", color: NSColor(srgbRed: 0.22, green: 0.76, blue: 0.98, alpha: 1.0), size: 96)
     ]
+
+    // Shared particle geometries & materials (zero per-particle allocation or GPU churn!)
+    private lazy var sharedBubbleOuterGeo: SCNGeometry = {
+        let outer = SCNSphere(radius: 2.9)
+        let outerMat = SCNMaterial()
+        outerMat.lightingModel = .physicallyBased
+        outerMat.diffuse.contents = NSColor(srgbRed: 0.38, green: 0.92, blue: 1.0, alpha: 0.46)
+        outerMat.emission.contents = NSColor(srgbRed: 0.24, green: 0.80, blue: 0.98, alpha: 0.38)
+        outerMat.roughness.contents = 0.03
+        outerMat.metalness.contents = 0.18
+        outerMat.transparency = 0.56
+        outer.materials = [outerMat]
+        return outer
+    }()
+
+    private lazy var sharedBubbleCoreGeo: SCNGeometry = {
+        let core = SCNSphere(radius: 1.35)
+        let coreMat = SCNMaterial()
+        coreMat.lightingModel = .constant
+        coreMat.diffuse.contents = NSColor(srgbRed: 0.85, green: 0.99, blue: 1.0, alpha: 0.78)
+        core.materials = [coreMat]
+        return core
+    }()
+
+    private lazy var sharedWaterJetGeo: SCNGeometry = {
+        let s = SCNSphere(radius: 1.35)
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.diffuse.contents = NSColor(srgbRed: 0.48, green: 0.92, blue: 1.0, alpha: 0.90)
+        s.materials = [m]
+        return s
+    }()
+
+    private lazy var sharedDropletGeo: SCNGeometry = {
+        let s = SCNSphere(radius: 1.05)
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.diffuse.contents = NSColor(srgbRed: 0.45, green: 0.89, blue: 1.0, alpha: 0.92)
+        s.materials = [m]
+        return s
+    }()
+
+    private lazy var sharedSkidPuffGeo: SCNGeometry = {
+        let s = SCNSphere(radius: 1.35)
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.diffuse.contents = NSColor(srgbRed: 0.78, green: 0.89, blue: 0.98, alpha: 0.88)
+        s.materials = [m]
+        return s
+    }()
+
+    private lazy var sharedHeartGeo: SCNGeometry = {
+        let shape = SCNShape(path: Self.makeHeartBezierPath(size: 2.9), extrusionDepth: 0.9)
+        shape.chamferRadius = 0.30
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.diffuse.contents = NSColor(srgbRed: 0.98, green: 0.42, blue: 0.52, alpha: 1.0)
+        shape.materials = [m]
+        return shape
+    }()
+
+    private lazy var sharedStarGeo: SCNGeometry = {
+        let shape = SCNShape(path: Self.makeStarBezierPath(radius: 2.2), extrusionDepth: 0.7)
+        shape.chamferRadius = 0.18
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.diffuse.contents = NSColor(srgbRed: 1.0, green: 0.87, blue: 0.30, alpha: 1.0)
+        shape.materials = [m]
+        return shape
+    }()
+
+    private lazy var sharedSparkleGeo: SCNGeometry = {
+        let s = SCNSphere(radius: 0.88)
+        let m = SCNMaterial(); m.lightingModel = .constant
+        m.diffuse.contents = NSColor(srgbRed: 1.0, green: 0.94, blue: 0.56, alpha: 1.0)
+        s.materials = [m]
+        return s
+    }()
+
+    private lazy var sharedMusicNoteGeo: SCNGeometry = makeSharedGlyphPlane(size: 4.4, glyph: "♪")
+    private lazy var sharedZzzBigGeo: SCNGeometry = makeSharedGlyphPlane(size: 4.4, glyph: "Z")
+    private lazy var sharedZzzSmallGeo: SCNGeometry = makeSharedGlyphPlane(size: 3.2, glyph: "z")
+    private lazy var sharedExclamationGeo: SCNGeometry = makeSharedGlyphPlane(size: 4.2, glyph: "!")
+
+    private func makeSharedGlyphPlane(size: CGFloat, glyph: String) -> SCNGeometry {
+        let plane = SCNPlane(width: size, height: size)
+        let mat = SCNMaterial()
+        mat.lightingModel = .constant
+        mat.diffuse.contents = glyphTextures[glyph]
+        mat.writesToDepthBuffer = false
+        plane.materials = [mat]
+        return plane
+    }
 
     init(transparentBackground: Bool = true) {
         self.scene = SCNScene()
@@ -215,13 +305,19 @@ final class Jeff3DSceneController {
 
         jeffTiltNode.eulerAngles = SCNVector3(pitch, 0, actionRoll + state.bankRoll)
 
-        // Metal water clipping for Hide & Seek & Ultimate
+        // Metal water clipping for Hide & Seek & Ultimate (only push KVC uniforms when changed!)
         let waterBlend = max(state.diveBlend, ultWaterVisible)
         let clipEnabled: Float = (state.diveBlend > 0.15 || (isUlt && state.actionTime < 1.38)) ? 1.0 : 0.0
         let waterWorldY = Float(2.0 * s)
-        for mat in rig.allClipMaterials {
-            mat.setValue(NSNumber(value: clipEnabled), forKey: "uClipEnabled")
-            mat.setValue(NSNumber(value: waterWorldY), forKey: "uWaterClipY")
+        if clipEnabled != lastClipEnabled || (clipEnabled > 0.5 && abs(waterWorldY - lastWaterWorldY) > 0.001) {
+            lastClipEnabled = clipEnabled
+            lastWaterWorldY = waterWorldY
+            let clipNum = NSNumber(value: clipEnabled)
+            let yNum = NSNumber(value: waterWorldY)
+            for mat in rig.allClipMaterials {
+                mat.setValue(clipNum, forKey: "uClipEnabled")
+                mat.setValue(yNum, forKey: "uWaterClipY")
+            }
         }
 
         // Shadow & Water Ripple Pool
@@ -489,101 +585,26 @@ final class Jeff3DSceneController {
         let node = SCNNode()
         switch kind {
         case .healingBubble:
-            let outer = SCNSphere(radius: 2.9)
-            let outerMat = SCNMaterial()
-            outerMat.lightingModel = .physicallyBased
-            outerMat.diffuse.contents = NSColor(srgbRed: 0.38, green: 0.92, blue: 1.0, alpha: 0.46)
-            outerMat.emission.contents = NSColor(srgbRed: 0.24, green: 0.80, blue: 0.98, alpha: 0.38)
-            outerMat.roughness.contents = 0.03
-            outerMat.metalness.contents = 0.18
-            outerMat.transparency = 0.56
-            outer.materials = [outerMat]
-            node.geometry = outer
-
-            let core = SCNSphere(radius: 1.35)
-            let coreMat = SCNMaterial()
-            coreMat.lightingModel = .constant
-            coreMat.diffuse.contents = NSColor(srgbRed: 0.85, green: 0.99, blue: 1.0, alpha: 0.78)
-            core.materials = [coreMat]
-            node.addChildNode(SCNNode(geometry: core))
-
+            node.geometry = sharedBubbleOuterGeo
+            node.addChildNode(SCNNode(geometry: sharedBubbleCoreGeo))
         case .waterJet:
-            let sphere = SCNSphere(radius: 1.35)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = NSColor(srgbRed: 0.48, green: 0.92, blue: 1.0, alpha: 0.90)
-            sphere.materials = [mat]
-            node.geometry = sphere
-
+            node.geometry = sharedWaterJetGeo
         case .droplet:
-            let sphere = SCNSphere(radius: 1.05)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = NSColor(srgbRed: 0.45, green: 0.89, blue: 1.0, alpha: 0.92)
-            sphere.materials = [mat]
-            node.geometry = sphere
-
+            node.geometry = sharedDropletGeo
         case .skidPuff:
-            // Cute soft cartoon dust/foam puff during Cat Cursor skid-brake!
-            let sphere = SCNSphere(radius: 1.35)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = NSColor(srgbRed: 0.78, green: 0.89, blue: 0.98, alpha: 0.88)
-            sphere.materials = [mat]
-            node.geometry = sphere
-
+            node.geometry = sharedSkidPuffGeo
         case .heart:
-            let shape = SCNShape(path: Self.makeHeartBezierPath(size: 2.9), extrusionDepth: 0.9)
-            shape.chamferRadius = 0.30
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = NSColor(srgbRed: 0.98, green: 0.42, blue: 0.52, alpha: 1.0)
-            shape.materials = [mat]
-            node.geometry = shape
-
+            node.geometry = sharedHeartGeo
         case .star:
-            let shape = SCNShape(path: Self.makeStarBezierPath(radius: 2.2), extrusionDepth: 0.7)
-            shape.chamferRadius = 0.18
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = NSColor(srgbRed: 1.0, green: 0.87, blue: 0.30, alpha: 1.0)
-            shape.materials = [mat]
-            node.geometry = shape
-
+            node.geometry = sharedStarGeo
         case .sparkle:
-            let sphere = SCNSphere(radius: 0.88)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = NSColor(srgbRed: 1.0, green: 0.94, blue: 0.56, alpha: 1.0)
-            sphere.materials = [mat]
-            node.geometry = sphere
-
+            node.geometry = sharedSparkleGeo
         case .musicNote:
-            let plane = SCNPlane(width: 4.4, height: 4.4)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = glyphTextures["♪"]
-            mat.writesToDepthBuffer = false
-            plane.materials = [mat]
-            node.geometry = plane
-
+            node.geometry = sharedMusicNoteGeo
         case .zzz(let isBig):
-            let plane = SCNPlane(width: isBig ? 4.4 : 3.2, height: isBig ? 4.4 : 3.2)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = glyphTextures[isBig ? "Z" : "z"]
-            mat.writesToDepthBuffer = false
-            plane.materials = [mat]
-            node.geometry = plane
-
+            node.geometry = isBig ? sharedZzzBigGeo : sharedZzzSmallGeo
         case .exclamation:
-            let plane = SCNPlane(width: 4.2, height: 4.2)
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.diffuse.contents = glyphTextures["!"]
-            mat.writesToDepthBuffer = false
-            plane.materials = [mat]
-            node.geometry = plane
+            node.geometry = sharedExclamationGeo
         }
         return node
     }

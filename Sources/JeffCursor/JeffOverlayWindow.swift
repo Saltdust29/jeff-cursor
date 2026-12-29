@@ -12,22 +12,24 @@ final class TransparentJeffSCNView: SCNView {
     }
 }
 
-/// Ultra-smooth 120Hz GPU-composited transparent 3D floating overlay.
+/// Ultra-smooth 120Hz GPU-composited transparent 3D floating overlay with Adaptive FPS & zero-cost pause.
 /// Keeps ONE stationary full-screen click-through `NSPanel` (zero full-screen Metal buffer!)
-/// and glides a compact `260×260` transparent Metal `SCNView` inside it via CoreAnimation.
+/// and glides a compact `250×250` transparent Metal `SCNView` inside it via CoreAnimation.
 final class JeffOverlayWindow: NSPanel {
-    private let viewportSize: CGFloat = 210
+    private let viewportSize: CGFloat = 250
     private let containerView: NSView
     private let scnView: TransparentJeffSCNView
     private let sceneController: Jeff3DSceneController
     private var screenObserver: NSObjectProtocol?
+    private var currentPreferredFPS: Int = 120
+    private var isRenderingPaused: Bool = false
 
     init() {
         let unionFrame = Self.allScreensUnionFrame()
         self.containerView = NSView(frame: NSRect(origin: .zero, size: unionFrame.size))
         self.sceneController = Jeff3DSceneController(transparentBackground: true)
         self.scnView = TransparentJeffSCNView(
-            frame: NSRect(x: 0, y: 0, width: 210, height: 210),
+            frame: NSRect(x: 0, y: 0, width: 250, height: 250),
             options: [SCNView.Option.preferredRenderingAPI.rawValue: SCNRenderingAPI.metal.rawValue]
         )
 
@@ -105,7 +107,23 @@ final class JeffOverlayWindow: NSPanel {
         containerView.frame = NSRect(origin: .zero, size: unionFrame.size)
     }
 
+    /// Pauses Metal rendering completely when hidden or auto-hidden in fullscreen (0% GPU/CPU usage!).
+    func setRenderingPaused(_ paused: Bool) {
+        guard paused != isRenderingPaused else { return }
+        isRenderingPaused = paused
+        scnView.rendersContinuously = !paused
+        scnView.isPlaying = !paused
+    }
+
+    /// Adaptive FPS scaling (120Hz active / 60Hz calm idle / 30Hz napping) to save MacBook battery!
+    func setPreferredFPS(_ fps: Int) {
+        guard fps != currentPreferredFPS else { return }
+        currentPreferredFPS = fps
+        scnView.preferredFramesPerSecond = fps
+    }
+
     func update(globalCenter: CGPoint, state: JeffRenderState) {
+        guard !isRenderingPaused else { return }
         let localX = globalCenter.x - frame.origin.x
         let localY = globalCenter.y - frame.origin.y
 

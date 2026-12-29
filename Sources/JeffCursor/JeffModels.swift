@@ -104,6 +104,11 @@ final class JeffSettings {
         get { defaults.object(forKey: "jeff.windowPerch") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "jeff.windowPerch") }
     }
+
+    var hideInFullscreen: Bool {
+        get { defaults.object(forKey: "jeff.hideInFullscreen") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "jeff.hideInFullscreen") }
+    }
 }
 
 // MARK: - Behavior States, Cursor Hints & Autonomous Micro-Behaviors

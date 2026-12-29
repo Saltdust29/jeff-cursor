@@ -1,11 +1,15 @@
 import AppKit
 import CoreGraphics
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var overlayWindow: JeffOverlayWindow!
     private var bellyPocket: JeffBellyPocketPanel!
     private var engine: JeffEngine!
+
+    private var fullscreenPollTimer: Timer?
+    private var isFullscreenAutoHidden: Bool = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -31,28 +35,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.bellyPocket.showNear(point: pt)
         }
 
+        engine.onPreferredFPSChange = { [weak self] fps in
+            self?.overlayWindow.setPreferredFPS(fps)
+        }
+
         engine.onUpdate = { [weak self] pos, state in
             guard let self else { return }
-            if JeffSettings.shared.isVisible {
+            if self.isEffectivelyVisible {
                 if !self.overlayWindow.isVisible {
                     self.overlayWindow.orderFrontRegardless()
                 }
                 self.overlayWindow.update(globalCenter: pos, state: state)
-            } else if self.overlayWindow.isVisible {
-                self.overlayWindow.orderOut(nil)
             }
         }
 
         setupMenuBar()
-
-        if JeffSettings.shared.isVisible {
-            overlayWindow.orderFrontRegardless()
-        }
         engine.start(hostView: overlayWindow.displayLinkHostView)
+        syncVisibilityAndPowerState()
+        startFullscreenMonitor()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        fullscreenPollTimer?.invalidate()
+        fullscreenPollTimer = nil
         engine?.stop()
+    }
+
+    // MARK: - Effective Visibility, Fullscreen Auto-Hide & Zero-Power Pause
+
+    private var isEffectivelyVisible: Bool {
+        JeffSettings.shared.isVisible && !(JeffSettings.shared.hideInFullscreen && isFullscreenAutoHidden)
+    }
+
+    private func syncVisibilityAndPowerState() {
+        let show = isEffectivelyVisible
+        engine.setPaused(!show)
+        overlayWindow.setRenderingPaused(!show)
+        if show {
+            if !overlayWindow.isVisible {
+                overlayWindow.orderFrontRegardless()
+            }
+        } else if overlayWindow.isVisible {
+            overlayWindow.orderOut(nil)
+        }
+    }
+
+    private func startFullscreenMonitor() {
+        fullscreenPollTimer?.invalidate()
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let nowFullscreen = JeffSettings.shared.hideInFullscreen
+                ? WindowPerchTracker.isFrontmostWindowFullscreen()
+                : false
+            if nowFullscreen != self.isFullscreenAutoHidden {
+                self.isFullscreenAutoHidden = nowFullscreen
+                self.syncVisibilityAndPowerState()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        fullscreenPollTimer = timer
+    }
+
+    // MARK: - Launch at Login (Native macOS 13+ SMAppService)
+
+    private var isLaunchAtLoginEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        do {
+            if isLaunchAtLoginEnabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            NSLog("JeffCursor: failed to update Launch at Login: \(error.localizedDescription)")
+        }
+        rebuildMenu()
     }
 
     // MARK: - Menu Bar UI
@@ -61,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
             button.image = makeSharkFinMenuIcon()
-            button.toolTip = "JeffCursor 3D · 漫威争锋陆行鲨杰夫"
+            button.toolTip = "JeffCursor 3D · 《It's Jeff!》陆行鲨杰夫"
         }
         rebuildMenu()
     }
@@ -70,13 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let settings = JeffSettings.shared
 
-        let titleItem = NSMenuItem(title: "🦈 3D 陆行鲨杰夫光标 (Marvel Rivals)", action: nil, keyEquivalent: "")
+        let titleItem = NSMenuItem(title: "🦈 3D 陆行鲨杰夫光标 (It's Jeff!)", action: nil, keyEquivalent: "")
         titleItem.isEnabled = false
         menu.addItem(titleItem)
         menu.addItem(.separator())
 
         let toggleItem = NSMenuItem(
-            title: settings.isVisible ? "隐藏杰夫" : "召唤杰夫",
+            title: settings.isVisible ? "隐藏杰夫（省电待机）" : "召唤杰夫",
             action: #selector(toggleVisibility),
             keyEquivalent: "j"
         )
@@ -134,6 +194,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         perchItem.state = settings.windowPerchEnabled ? .on : .off
         menu.addItem(perchItem)
 
+        let fullscreenItem = NSMenuItem(title: "全屏应用 / 视频时自动隐藏", action: #selector(toggleHideInFullscreen), keyEquivalent: "")
+        fullscreenItem.target = self
+        fullscreenItem.state = settings.hideInFullscreen ? .on : .off
+        menu.addItem(fullscreenItem)
+
+        let loginItem = NSMenuItem(title: "开机自动启动", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = isLaunchAtLoginEnabled ? .on : .off
+        menu.addItem(loginItem)
+
         menu.addItem(.separator())
 
         // Marvel Rivals In-Game Skills Menu (no scroll roll!)
@@ -161,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let tipItem = NSMenuItem(title: "摸摸头撸鲨 / 点身上戳鼻头 / 急停滑铲 / 左喷水右泡泡 / 拖文件+⌥大肚兜", action: nil, keyEquivalent: "")
+        let tipItem = NSMenuItem(title: "摸摸头撸鲨 / 点身上戳鼻头 / 急停滑铲 / 左喷水右泡泡 / 中键大招", action: nil, keyEquivalent: "")
         tipItem.isEnabled = false
         menu.addItem(tipItem)
 
@@ -178,11 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleVisibility() {
         JeffSettings.shared.isVisible.toggle()
-        if JeffSettings.shared.isVisible {
-            overlayWindow.orderFrontRegardless()
+        syncVisibilityAndPowerState()
+        if isEffectivelyVisible {
             engine.triggerJoyfulSplash()
-        } else {
-            overlayWindow.orderOut(nil)
         }
         rebuildMenu()
     }
@@ -223,6 +291,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
+    @objc private func toggleHideInFullscreen() {
+        JeffSettings.shared.hideInFullscreen.toggle()
+        if !JeffSettings.shared.hideInFullscreen {
+            isFullscreenAutoHidden = false
+        } else {
+            isFullscreenAutoHidden = WindowPerchTracker.isFrontmostWindowFullscreen()
+        }
+        syncVisibilityAndPowerState()
+        rebuildMenu()
+    }
+
     @objc private func actionSplash() {
         ensureVisible()
         engine.triggerJoyfulSplash()
@@ -250,7 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func ensureVisible() {
         if !JeffSettings.shared.isVisible {
             JeffSettings.shared.isVisible = true
-            overlayWindow.orderFrontRegardless()
+            isFullscreenAutoHidden = false
+            syncVisibilityAndPowerState()
             rebuildMenu()
         }
     }

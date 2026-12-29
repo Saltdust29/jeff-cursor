@@ -12,10 +12,18 @@ final class JeffEngine: NSObject {
 
     var onUpdate: ((CGPoint, JeffRenderState) -> Void)?
     var onOptionFileDrag: ((CGPoint) -> Void)?
+    var onPreferredFPSChange: ((Int) -> Void)?
 
     private var displayLink: AnyObject?
     private var fallbackTimer: Timer?
+    private var isPausedForHidden: Bool = false
+    private var currentTargetFPS: Int = 120
     private var lastTickTime: CFTimeInterval = CACurrentMediaTime()
+
+    // Event deduplication timestamps (prevents double-trigger between NSEvent monitor & polling fallback)
+    private var lastEventLeftDownTime: CFTimeInterval = 0
+    private var lastEventRightDownTime: CFTimeInterval = 0
+    private var lastEventMiddleDownTime: CFTimeInterval = 0
 
     private var lastMousePos: CGPoint
     private var idleSeconds: CGFloat = 0
@@ -33,8 +41,10 @@ final class JeffEngine: NSObject {
     private var tailWhipVel: CGFloat = 0
     private var headBobVel: CGFloat = 0
 
-    // Petting Jeff detection (gentle back-and-forth rubbing over Jeff's body!)
+    // Petting Jeff detection (gentle rubbing over Jeff's head/body — horizontal, vertical, or circular!)
     private var lastPetDirX: CGFloat = 0
+    private var lastPetDirY: CGFloat = 0
+    private var lastPetFlipTime: CFTimeInterval = 0
     private var petRubTimes: [CFTimeInterval] = []
     private var petHeartTimer: CGFloat = 0
 
@@ -69,16 +79,27 @@ final class JeffEngine: NSObject {
     private var lastGeneralPBChangeCount: Int = NSPasteboard.general.changeCount
     private var clipboardPollTimer: CGFloat = 0.30
 
-    // Zero-permission system cursor shape detector
+    // Zero-permission system cursor shape detector (fast size/hotSpot short-circuit -> zero TIFF alloc!)
     private var cursorPollTimer: CGFloat = 0.16
+    private lazy var arrowSize: NSSize = NSCursor.arrow.image.size
+    private lazy var arrowHotSpot: NSPoint = NSCursor.arrow.hotSpot
+    private lazy var iBeamSize: NSSize = NSCursor.iBeam.image.size
+    private lazy var iBeamHotSpot: NSPoint = NSCursor.iBeam.hotSpot
     private lazy var iBeamData: Data? = NSCursor.iBeam.image.tiffRepresentation
+    private lazy var pointingHandSize: NSSize = NSCursor.pointingHand.image.size
+    private lazy var pointingHandHotSpot: NSPoint = NSCursor.pointingHand.hotSpot
     private lazy var pointingHandData: Data? = NSCursor.pointingHand.image.tiffRepresentation
+    private lazy var openHandSize: NSSize = NSCursor.openHand.image.size
+    private lazy var openHandHotSpot: NSPoint = NSCursor.openHand.hotSpot
     private lazy var openHandData: Data? = NSCursor.openHand.image.tiffRepresentation
+    private lazy var closedHandSize: NSSize = NSCursor.closedHand.image.size
+    private lazy var closedHandHotSpot: NSPoint = NSCursor.closedHand.hotSpot
     private lazy var closedHandData: Data? = NSCursor.closedHand.image.tiffRepresentation
 
     // Idle window-top perch target
     private var perchTarget: CGPoint?
     private var isPerchedOnWindow: Bool = false
+    private var perchCheckedThisIdle: Bool = false
 
     // Action & particle timers
     private var actionDuration: CGFloat = 0
@@ -150,15 +171,43 @@ final class JeffEngine: NSObject {
 
         if #available(macOS 14.0, *) {
             let link = hostView.displayLink(target: self, selector: #selector(displayLinkTick(_:)))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+            link.isPaused = isPausedForHidden
             link.add(to: .main, forMode: .common)
             displayLink = link
         } else {
             let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-                self?.stepFrame(now: CACurrentMediaTime())
+                guard let self, !self.isPausedForHidden else { return }
+                self.stepFrame(now: CACurrentMediaTime())
             }
             RunLoop.main.add(t, forMode: .common)
             fallbackTimer = t
         }
+    }
+
+    /// Completely pauses/resumes the DisplayLink loop when Jeff is hidden or auto-hidden in fullscreen (0% CPU!).
+    func setPaused(_ paused: Bool) {
+        guard paused != isPausedForHidden else { return }
+        isPausedForHidden = paused
+        if #available(macOS 14.0, *), let link = displayLink as? CADisplayLink {
+            link.isPaused = paused
+        }
+        if !paused {
+            lastTickTime = CACurrentMediaTime()
+            lastMousePos = NSEvent.mouseLocation
+            velocity = .zero
+            setTargetFPS(120)
+        }
+    }
+
+    private func setTargetFPS(_ fps: Int) {
+        guard fps != currentTargetFPS else { return }
+        currentTargetFPS = fps
+        if #available(macOS 14.0, *), let link = displayLink as? CADisplayLink {
+            let f = Float(fps)
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: f, maximum: f, preferred: f)
+        }
+        onPreferredFPSChange?(fps)
     }
 
     func stop() {
@@ -324,13 +373,17 @@ final class JeffEngine: NSObject {
     // MARK: - Event Handling
 
     private func handleEvent(_ event: NSEvent) {
-        guard JeffSettings.shared.isVisible else { return }
+        guard !isPausedForHidden, JeffSettings.shared.isVisible else { return }
+        let now = CACurrentMediaTime()
+        let scaleFactor = max(0.75, renderState.scale / 0.76)
+
         switch event.type {
         case .leftMouseDown:
+            lastEventLeftDownTime = now
             if renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
                 let mouse = NSEvent.mouseLocation
                 let distOnJeff = hypot(mouse.x - position.x, mouse.y - position.y)
-                if distOnJeff < 44 {
+                if distOnJeff < 44.0 * scaleFactor {
                     triggerBoopJump()
                 } else if event.clickCount >= 2 {
                     triggerDoubleTapPounce()
@@ -339,11 +392,13 @@ final class JeffEngine: NSObject {
                 }
             }
         case .rightMouseDown:
+            lastEventRightDownTime = now
             if renderState.action != .dizzy && renderState.action != .itsJeffUlt {
                 triggerHealingBubble()
             }
         case .otherMouseDown:
             if event.buttonNumber == 2 && renderState.action != .itsJeffUlt {
+                lastEventMiddleDownTime = now
                 triggerItsJeffUlt()
             }
         default:
@@ -353,13 +408,27 @@ final class JeffEngine: NSObject {
 
     private func detectSystemCursorHint() -> SystemCursorHint {
         guard let cur = NSCursor.currentSystem else { return .normal }
-        if let data = cur.image.tiffRepresentation {
-            if data == iBeamData { return .textInput }
-            if data == pointingHandData { return .pointingLink }
-            if data == openHandData || data == closedHandData { return .grabbing }
-        }
         let sz = cur.image.size
-        if sz.height > 14 && sz.width > 0 && (sz.height / sz.width) > 1.75 && abs(cur.hotSpot.x - sz.width / 2) < 3 {
+        let hs = cur.hotSpot
+
+        // Fast zero-allocation short-circuit for default arrow cursor (>90% of desktop time!)
+        if sz == arrowSize && hs == arrowHotSpot {
+            return .normal
+        }
+
+        let matchesIBeamMeta = (sz == iBeamSize && hs == iBeamHotSpot)
+        let matchesPointMeta = (sz == pointingHandSize && hs == pointingHandHotSpot)
+        let matchesHandMeta = (sz == openHandSize && hs == openHandHotSpot) || (sz == closedHandSize && hs == closedHandHotSpot)
+
+        if matchesIBeamMeta || matchesPointMeta || matchesHandMeta {
+            if let data = cur.image.tiffRepresentation {
+                if matchesIBeamMeta && data == iBeamData { return .textInput }
+                if matchesPointMeta && data == pointingHandData { return .pointingLink }
+                if matchesHandMeta && (data == openHandData || data == closedHandData) { return .grabbing }
+            }
+        }
+
+        if sz.height > 14 && sz.width > 0 && (sz.height / sz.width) > 1.75 && abs(hs.x - sz.width / 2) < 3 {
             return .textInput
         }
         return .normal
@@ -471,11 +540,12 @@ final class JeffEngine: NSObject {
         }
 
         let distMouseToJeff = hypot(mouse.x - position.x, mouse.y - position.y)
+        let scaleFactor = max(0.75, renderState.scale / 0.76)
 
-        // Fallback click polling
-        if leftJustPressed && !isDraggingFile && renderState.action != .fileDragTug && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
-            if distMouseToJeff < 44 {
-                triggerBoopJump()
+        // Fallback click polling (strictly deduplicated against NSEvent monitors — zero double-triggers!)
+        if leftJustPressed && (now - lastEventLeftDownTime > 0.12) && !isDraggingFile && renderState.action != .fileDragTug && renderState.action != .dizzy && renderState.action != .finDive && renderState.action != .itsJeffUlt {
+            if distMouseToJeff < 44.0 * scaleFactor {
+                if renderState.action != .boopJump { triggerBoopJump() }
             } else if now - lastLeftClickTime < 0.36 {
                 lastLeftClickTime = 0
                 if renderState.action != .doubleTapPounce { triggerDoubleTapPounce() }
@@ -485,30 +555,43 @@ final class JeffEngine: NSObject {
                     triggerJoyfulSplash()
                 }
             }
-        } else if rightJustPressed && renderState.action != .healingBubble && renderState.action != .dizzy && renderState.action != .itsJeffUlt {
+        } else if rightJustPressed && (now - lastEventRightDownTime > 0.12) && renderState.action != .healingBubble && renderState.action != .dizzy && renderState.action != .itsJeffUlt {
             triggerHealingBubble()
-        } else if middleJustPressed && renderState.action != .itsJeffUlt {
+        } else if middleJustPressed && (now - lastEventMiddleDownTime > 0.12) && renderState.action != .itsJeffUlt {
             triggerItsJeffUlt()
         }
 
-        // Direct PETTING detection: cursor gently rubbing over Jeff's head/body!
+        // Direct PETTING detection: gentle horizontal, vertical, or circular rubbing over Jeff!
         let mouseSpeedX = mouseDx / dt
-        if !isLeftHeld && distMouseToJeff < 48 && abs(mouseSpeedX) > 70 && abs(mouseSpeedX) < 880 && renderState.action != .itsJeffUlt && renderState.action != .dizzy {
-            let pDir: CGFloat = mouseSpeedX > 0 ? 1 : -1
-            if lastPetDirX != 0 && pDir != lastPetDirX {
+        let mouseSpeed = mouseMoveDist / dt
+        let petRadius = 52.0 * scaleFactor
+        if !isLeftHeld && distMouseToJeff < petRadius && mouseSpeed > 55 && mouseSpeed < 920 && renderState.action != .itsJeffUlt && renderState.action != .dizzy {
+            var flipped = false
+            if abs(mouseDx) > 1.2 {
+                let pDirX: CGFloat = mouseDx > 0 ? 1 : -1
+                if lastPetDirX != 0 && pDirX != lastPetDirX { flipped = true }
+                lastPetDirX = pDirX
+            }
+            if abs(mouseDy) > 1.2 {
+                let pDirY: CGFloat = mouseDy > 0 ? 1 : -1
+                if lastPetDirY != 0 && pDirY != lastPetDirY { flipped = true }
+                lastPetDirY = pDirY
+            }
+            if flipped && (now - lastPetFlipTime > 0.06) {
+                lastPetFlipTime = now
                 petRubTimes.append(now)
-                petRubTimes = petRubTimes.filter { now - $0 < 0.90 }
+                petRubTimes = petRubTimes.filter { now - $0 < 0.95 }
                 if petRubTimes.count >= 2 {
                     triggerPetted()
                 }
             }
-            lastPetDirX = pDir
         }
 
         // Idle & wake-up tracking
         if mouseMoveDist > 1.5 || buttons != 0 {
             perchTarget = nil
             isPerchedOnWindow = false
+            perchCheckedThisIdle = false
             if renderState.action == .napping {
                 clearIdleMicro()
                 enterAction(.startled, duration: 0.42)
@@ -518,7 +601,8 @@ final class JeffEngine: NSObject {
             idleSeconds = 0
         } else {
             idleSeconds += dt
-            if JeffSettings.shared.windowPerchEnabled && idleSeconds >= 6.5 && perchTarget == nil && !isPerchedOnWindow && renderState.idleMicro == .none {
+            if JeffSettings.shared.windowPerchEnabled && idleSeconds >= 6.5 && !perchCheckedThisIdle && perchTarget == nil && !isPerchedOnWindow && renderState.idleMicro == .none {
+                perchCheckedThisIdle = true
                 if let pt = WindowPerchTracker.perchPoint(near: position) {
                     if hypot(pt.x - position.x, pt.y - position.y) < 750 {
                         perchTarget = pt
@@ -722,6 +806,18 @@ final class JeffEngine: NSObject {
         updateActionState(dt: dt, speed: speed, chaseDist: chaseDist, isLeftHeld: isLeftHeld)
         updateSecondaryMotion(dt: dt)
         updateParticles(dt: dt)
+
+        // Adaptive FPS scaling: 120Hz active / 60Hz calm idle / 30Hz napping (saves MacBook battery!)
+        let springsSettled = abs(renderState.squashX - 1.0) < 0.01 && abs(renderState.squashY - 1.0) < 0.01 && abs(renderState.bounceOffset) < 0.25
+        let desiredFPS: Int
+        if renderState.action == .napping && mouseMoveDist < 0.5 && springsSettled {
+            desiredFPS = 30
+        } else if renderState.action == .idle && renderState.idleMicro == .none && renderState.particles.isEmpty && speed < 8 && mouseMoveDist < 0.5 && springsSettled {
+            desiredFPS = 60
+        } else {
+            desiredFPS = 120
+        }
+        setTargetFPS(desiredFPS)
 
         onUpdate?(position, renderState)
     }
